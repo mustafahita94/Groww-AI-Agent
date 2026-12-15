@@ -92,7 +92,7 @@ function wireRunButtons() {
           publish_docs: publishDocs,
           send_email: sendEmail,
         })
-        el.textContent = `Started ${result.id.slice(0, 8)}…`
+        el.textContent = 'Running…'
         pollRun(result.id)
       } catch (err) {
         alert(err.message || 'Could not start run')
@@ -133,7 +133,7 @@ function wireWeekFilter() {
           publish_docs: false,
           send_email: false,
         })
-        el.textContent = `Queued ${result.id.slice(0, 8)}…`
+        el.textContent = 'Loading…'
         pollRun(result.id)
       } catch (err) {
         alert(err.message || 'Could not load that week window')
