@@ -170,25 +170,47 @@ export async function fetchRun(id) {
 
 export async function startRun(payload) {
   const body = payload || { weeks: 10, publish_docs: true, send_email: false }
-  const response = await fetchWithRetry(PULSE_CONFIG.runProxyPath, {
-    method: 'POST',
-    headers: {
-      Accept: 'application/json',
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify(body),
-  })
-  if (!response.ok) {
-    let message = `Run failed (${response.status})`
-    try {
-      const err = await response.json()
-      message = err.detail || err.error || message
-    } catch {
-      /* ignore */
-    }
-    throw new Error(typeof message === 'string' ? message : JSON.stringify(message))
+  const urls = []
+  if (PULSE_CONFIG.useSameOriginProxy) {
+    urls.push(PULSE_CONFIG.runProxyPath)
   }
-  return response.json()
+  urls.push(`${PULSE_CONFIG.apiBaseUrl}/runs`)
+  // Local Vite still proxies /api/runs with the API key.
+  if (!urls.includes(PULSE_CONFIG.runProxyPath)) {
+    urls.unshift(PULSE_CONFIG.runProxyPath)
+  }
+
+  let lastError
+  for (const url of urls) {
+    try {
+      const response = await fetchWithRetry(
+        url,
+        {
+          method: 'POST',
+          headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(body),
+        },
+        { timeoutMs: PULSE_CONFIG.runTimeoutMs || 90_000 },
+      )
+      if (!response.ok) {
+        let message = `Run failed (${response.status})`
+        try {
+          const err = await response.json()
+          message = err.detail || err.error || message
+        } catch {
+          /* ignore */
+        }
+        throw new Error(typeof message === 'string' ? message : JSON.stringify(message))
+      }
+      return response.json()
+    } catch (err) {
+      lastError = err
+    }
+  }
+  throw lastError || new Error('Could not start analysis')
 }
 
 function errorMessageFromBody(err, fallback) {

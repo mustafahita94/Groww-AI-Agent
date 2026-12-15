@@ -27,7 +27,7 @@ class ActionError(ValueError):
     """Raised when Groq cannot produce usable insights or actions."""
 
 
-def _recurring_phrases(
+def recurring_phrases(
     theme: ThemeConfig,
     reviews: list[ThemedReview],
     limit: int = 3,
@@ -41,6 +41,10 @@ def _recurring_phrases(
             hits.append((count, phrase))
     hits.sort(key=lambda item: (-item[0], item[1]))
     return [phrase for _, phrase in hits[:limit]]
+
+
+# Back-compat alias for older call sites / tests.
+_recurring_phrases = recurring_phrases
 
 
 def build_theme_evidence(
@@ -75,7 +79,7 @@ def build_theme_evidence(
                 "average_rating": round(summary.average_rating, 2),
                 "negative_review_count": summary.negative_review_count,
                 "recent_week_count": summary.recent_week_count,
-                "recurring_phrases": _recurring_phrases(theme, theme_reviews),
+                "recurring_phrases": recurring_phrases(theme, theme_reviews),
             }
         )
     return evidence
@@ -121,14 +125,15 @@ def generate_insights_and_actions(
     theme_ids = [item["theme_id"] for item in evidence]
 
     system = (
-        "Write concise Groww pulse insights/actions from the given metrics only. "
+        "Write detailed Groww pulse insights/actions from the given metrics only. "
         "Complete sentences only — never truncate mid-phrase. "
         "No invented quotes or identity. JSON only."
     )
     user = {
         "instruction": (
-            "One short insight (<=12 words) and one concrete action (<=18 words) "
-            "per theme. Prefix each action with Product/Growth/Support/Leadership. "
+            "One insight (18-28 words) naming friction, volume, rating, and a "
+            "recurring phrase, plus one concrete action (22-32 words) per theme. "
+            "Prefix each action with Product/Growth/Support/Leadership. "
             "Ground actions in negative_review_count and recurring_phrases. "
             "Never end a line with and/or/to/for/of/the/aiming."
         ),

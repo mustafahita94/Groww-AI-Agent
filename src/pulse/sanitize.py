@@ -112,6 +112,12 @@ def _is_english(title: str, text: str) -> bool:
     combined = f"{title} {text}".strip()
     if not combined:
         return False
+    # Fast path for Play Store English copy — skip langdetect when Latin-heavy.
+    letters = [ch for ch in combined if ch.isalpha()]
+    if len(letters) >= 16:
+        ascii_letters = sum(1 for ch in letters if "a" <= ch.lower() <= "z")
+        if ascii_letters / len(letters) >= 0.92:
+            return True
     try:
         return detect(combined) == "en"
     except LangDetectException:

@@ -6,7 +6,11 @@ import re
 from datetime import date
 from typing import Protocol
 
-from pulse.actions import ActionError, generate_insights_and_actions
+from pulse.actions import (
+    ActionError,
+    generate_insights_and_actions,
+    recurring_phrases,
+)
 from pulse.config import ThemeConfig
 from pulse.llm.groq import INSIGHTS_MAX_TOKENS
 from pulse.models import ActionIdea, PulsePayload, Quote, ThemeSummary, ThemedReview
@@ -112,6 +116,11 @@ def looks_incomplete(text: str) -> bool:
         return True
     if cleaned.endswith((",", ";", ":", "-", "—", "–")):
         return True
+    # Truncation mid-parenthetical / percent label (e.g. "(41%.").
+    if cleaned.count("(") != cleaned.count(")"):
+        return True
+    if cleaned.endswith(("%.", "%")) and "(" in cleaned and cleaned.rfind("(") > cleaned.rfind(")"):
+        return True
     return False
 
 
@@ -178,44 +187,107 @@ def render_pulse_body(
     return "\n".join(lines).strip() + "\n"
 
 
-def _fallback_insight(theme: ThemeSummary) -> str:
+def _share_label(share: float) -> str:
+    return f"{share * 100:.0f}%"
+
+
+def _fallback_insight(
+    theme: ThemeSummary,
+    phrases: list[str] | None = None,
+) -> str:
+    """Metric-backed theme description with enough detail for the dashboard."""
+
+    neg_pct = round(
+        100.0 * theme.negative_review_count / max(theme.mention_count, 1)
+    )
+    if phrases:
+        focus = ", ".join(phrases[:2])
+        cite = f'users repeatedly cite "{focus}"'
+    else:
+        cite = "users report recurring friction"
+    recent = (
+        f" {theme.recent_week_count} landed in the latest week."
+        if theme.recent_week_count > 0
+        else ""
+    )
     return (
-        f"{theme.negative_review_count} negative of {theme.mention_count} mentions "
-        f"need focused follow-up."
+        f"{theme.negative_review_count}/{theme.mention_count} mentions are "
+        f"negative ({neg_pct}%, {theme.average_rating:.1f}★, "
+        f"{_share_label(theme.share)} share); {cite}.{recent}"
     )
 
 
-def _fallback_action(theme: ThemeSummary) -> ActionIdea:
+def _fallback_action(
+    theme: ThemeSummary,
+    phrases: list[str] | None = None,
+) -> ActionIdea:
+    """Concrete next step grounded in volume, rating, and recurring phrases."""
+
+    focus = phrases[0] if phrases else "top failure modes"
+    owner = "Support" if theme.average_rating < 2.5 else "Product"
     return ActionIdea(
         theme_id=theme.theme_id,
         theme_name=theme.name,
         text=(
-            f"Product: triage top {theme.name} failures from "
-            f"{theme.negative_review_count} negative reviews this window."
+            f"{owner}: review the {theme.negative_review_count} negative "
+            f"{theme.name} cases tied to {focus} and ship a clearer status "
+            f"or recovery path this sprint."
         ),
     )
+
+
+def _phrase_map_for_themes(
+    top_themes: list[ThemeSummary] | tuple[ThemeSummary, ...],
+    themed_reviews: list[ThemedReview] | tuple[ThemedReview, ...],
+    themes: tuple[ThemeConfig, ...] | list[ThemeConfig] | None,
+) -> dict[str, list[str]]:
+    if not themes:
+        return {theme.theme_id: [] for theme in top_themes}
+    theme_by_id = {theme.id: theme for theme in themes}
+    reviews_by_theme: dict[str, list[ThemedReview]] = {}
+    for review in themed_reviews:
+        reviews_by_theme.setdefault(review.theme_id, []).append(review)
+    phrases: dict[str, list[str]] = {}
+    for summary in top_themes:
+        config = theme_by_id.get(summary.theme_id)
+        if config is None:
+            phrases[summary.theme_id] = []
+            continue
+        phrases[summary.theme_id] = recurring_phrases(
+            config,
+            reviews_by_theme.get(summary.theme_id, []),
+            limit=3,
+        )
+    return phrases
 
 
 def _ensure_complete_copy(
     insights: dict[str, str],
     actions: list[ActionIdea],
     top_themes: list[ThemeSummary] | tuple[ThemeSummary, ...],
+    phrases_by_theme: dict[str, list[str]] | None = None,
 ) -> tuple[dict[str, str], list[ActionIdea]]:
     """Replace cut-off Groq/local copy with concrete metric-backed fallbacks."""
 
+    phrase_map = phrases_by_theme or {}
     theme_by_id = {theme.theme_id: theme for theme in top_themes}
     fixed_insights = dict(insights)
     for theme in top_themes:
         insight = fixed_insights.get(theme.theme_id, "")
         if looks_incomplete(insight):
-            fixed_insights[theme.theme_id] = _fallback_insight(theme)
+            fixed_insights[theme.theme_id] = _fallback_insight(
+                theme,
+                phrase_map.get(theme.theme_id),
+            )
 
     fixed_actions: list[ActionIdea] = []
     for action in actions:
         theme = theme_by_id.get(action.theme_id)
         if theme is None or looks_incomplete(action.text):
             fixed_actions.append(
-                _fallback_action(theme) if theme is not None else action
+                _fallback_action(theme, phrase_map.get(theme.theme_id))
+                if theme is not None
+                else action
             )
         else:
             fixed_actions.append(action)
@@ -259,7 +331,7 @@ def _trim_for_limit(
         )
 
     # Prefer shrinking insights first so actions stay concrete.
-    for insight_words in (16, 12, 10, 8):
+    for insight_words in (28, 22, 16, 12):
         for theme_id, insight in list(trimmed_insights.items()):
             candidate = _shorten_sentence(insight, insight_words)
             trimmed_insights[theme_id] = (
@@ -269,7 +341,7 @@ def _trim_for_limit(
         if word_count(body) <= max_words:
             return body, trimmed_insights, trimmed_actions
 
-    for action_words in (20, 16, 14):
+    for action_words in (28, 22, 18):
         next_actions: list[ActionIdea] = []
         for action in trimmed_actions:
             candidate = _shorten_sentence(action.text, action_words)
@@ -318,6 +390,7 @@ def compose_pulse_local(
     max_words: int = 250,
     review_count: int | None = None,
     average_rating: float | None = None,
+    themes: tuple[ThemeConfig, ...] | list[ThemeConfig] | None = None,
 ) -> PulsePayload:
     """Build a valid pulse from local theme metrics — no Groq round-trip.
 
@@ -333,9 +406,17 @@ def compose_pulse_local(
 
     analyzed_count = review_count if review_count is not None else len(themed_reviews)
     avg = average_rating if average_rating is not None else _average_rating(themed_reviews)
-    insights = {theme.theme_id: _fallback_insight(theme) for theme in top_themes}
-    actions = [_fallback_action(theme) for theme in top_themes]
-    insights, actions = _ensure_complete_copy(insights, actions, top_themes)
+    phrase_map = _phrase_map_for_themes(top_themes, themed_reviews, themes)
+    insights = {
+        theme.theme_id: _fallback_insight(theme, phrase_map.get(theme.theme_id))
+        for theme in top_themes
+    }
+    actions = [
+        _fallback_action(theme, phrase_map.get(theme.theme_id)) for theme in top_themes
+    ]
+    insights, actions = _ensure_complete_copy(
+        insights, actions, top_themes, phrase_map
+    )
 
     body = render_pulse_body(
         period_start=period_start,
@@ -360,7 +441,9 @@ def compose_pulse_local(
             top_themes=top_themes,
             quotes=quotes,
         )
-        insights, actions = _ensure_complete_copy(insights, actions, top_themes)
+        insights, actions = _ensure_complete_copy(
+            insights, actions, top_themes, phrase_map
+        )
         body = render_pulse_body(
             period_start=period_start,
             period_end=period_end,
@@ -387,6 +470,7 @@ def compose_pulse_local(
         top_themes=list(top_themes),
         quotes=list(quotes),
         actions=list(actions),
+        insights=dict(insights),
         body=body,
         word_count=word_count(body),
     )
@@ -419,6 +503,7 @@ def compose_pulse(
             max_words=max_words,
             review_count=review_count,
             average_rating=average_rating,
+            themes=themes,
         )
 
     if not top_themes:
@@ -430,6 +515,7 @@ def compose_pulse(
 
     analyzed_count = review_count if review_count is not None else len(themed_reviews)
     avg = average_rating if average_rating is not None else _average_rating(themed_reviews)
+    phrase_map = _phrase_map_for_themes(top_themes, themed_reviews, themes)
 
     try:
         insights, actions = generate_insights_and_actions(
@@ -445,7 +531,9 @@ def compose_pulse(
     if len(actions) != 3:
         raise ComposeError("Report generation requires exactly 3 action ideas")
 
-    insights, actions = _ensure_complete_copy(insights, actions, top_themes)
+    insights, actions = _ensure_complete_copy(
+        insights, actions, top_themes, phrase_map
+    )
 
     # Preferred path: deterministic layout with Groq insights/actions so quotes
     # stay exact and section order is guaranteed.
@@ -474,7 +562,9 @@ def compose_pulse(
             top_themes=top_themes,
             quotes=quotes,
         )
-        insights, actions = _ensure_complete_copy(insights, actions, top_themes)
+        insights, actions = _ensure_complete_copy(
+            insights, actions, top_themes, phrase_map
+        )
         body = render_pulse_body(
             period_start=period_start,
             period_end=period_end,
@@ -499,7 +589,9 @@ def compose_pulse(
                 top_themes=top_themes,
                 quotes=quotes,
             )
-            insights, actions = _ensure_complete_copy(insights, actions, top_themes)
+            insights, actions = _ensure_complete_copy(
+                insights, actions, top_themes, phrase_map
+            )
             body = render_pulse_body(
                 period_start=period_start,
                 period_end=period_end,
@@ -537,6 +629,7 @@ def compose_pulse(
         top_themes=list(top_themes),
         quotes=list(quotes),
         actions=list(actions),
+        insights=dict(insights),
         body=body,
         word_count=word_count(body),
     )

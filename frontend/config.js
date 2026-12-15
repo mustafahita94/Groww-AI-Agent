@@ -29,8 +29,9 @@ export const PULSE_CONFIG = {
   /** First visit auto-loads this window with full theme analysis. */
   autoLoadDefaultOnFirstVisit: true,
   firstVisitStorageKey: 'pulse_default_loaded',
-  /** Short timeouts — UI paints fallback immediately; live refresh is best-effort. */
-  fetchTimeoutMs: 20_000,
+  /** Live API timeouts — fast chip switches complete inline (~few seconds). */
+  fetchTimeoutMs: 25_000,
+  runTimeoutMs: 90_000,
   warmTimeoutMs: 12_000,
   fetchRetries: 1,
   fetchRetryDelayMs: 1_500,

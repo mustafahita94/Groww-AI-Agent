@@ -89,6 +89,7 @@ class PulsePayload:
     top_themes: list[ThemeSummary] = field(default_factory=list)
     quotes: list[Quote] = field(default_factory=list)
     actions: list[ActionIdea] = field(default_factory=list)
+    insights: dict[str, str] = field(default_factory=dict)
     body: str = ""
     word_count: int = 0
 

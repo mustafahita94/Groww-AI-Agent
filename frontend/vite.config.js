@@ -16,6 +16,8 @@ export default defineConfig(({ mode }) => {
         '/api/runs': {
           target: apiTarget,
           changeOrigin: true,
+          timeout: 120_000,
+          proxyTimeout: 120_000,
           rewrite: () => '/runs',
           configure: (proxy) => {
             proxy.on('proxyReq', (proxyReq) => {
@@ -28,6 +30,8 @@ export default defineConfig(({ mode }) => {
         '/api/email': {
           target: apiTarget,
           changeOrigin: true,
+          timeout: 120_000,
+          proxyTimeout: 120_000,
           rewrite: () => '/deliver/email',
           configure: (proxy) => {
             proxy.on('proxyReq', (proxyReq) => {

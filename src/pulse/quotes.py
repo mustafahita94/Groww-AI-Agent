@@ -56,6 +56,18 @@ def _rating_preference(rating: int | float | None) -> float:
     return value + 10.0
 
 
+def _length_preference(words: int) -> float:
+    """Prefer informative mid-length quotes over tiny rants or essay-length spans."""
+
+    if 14 <= words <= 36:
+        return 0.0
+    if 12 <= words <= 48:
+        return 1.0
+    if words < 12:
+        return 4.0 + float(12 - words)
+    return 2.0 + (words - 48) * 0.05
+
+
 def _contiguous_in_source(span: str, source: str) -> bool:
     return span in source
 
@@ -81,10 +93,13 @@ def _sentence_spans(field_text: str, min_words: int) -> list[str]:
     if _word_count(normalized) >= min_words and not _is_mostly_redacted(normalized):
         spans.append(normalized)
 
-    # Prefer shorter spans first for pulse length, then longer fallbacks.
+    # Prefer informative mid-length spans, then shorter/longer fallbacks.
     unique: list[str] = []
     seen: set[str] = set()
-    for span in sorted(spans, key=lambda item: (_word_count(item), len(item))):
+    for span in sorted(
+        spans,
+        key=lambda item: (_length_preference(_word_count(item)), _word_count(item), len(item)),
+    ):
         if span not in seen:
             seen.add(span)
             unique.append(span)
@@ -99,6 +114,7 @@ def _candidates_for_review(review: ThemedReview, min_words: int) -> list[_Candid
         for span in _sentence_spans(field_text, min_words):
             if not _contiguous_in_source(span, field_text):
                 continue
+            words = _word_count(span)
             candidates.append(
                 _Candidate(
                     text=span,
@@ -109,7 +125,7 @@ def _candidates_for_review(review: ThemedReview, min_words: int) -> list[_Candid
                     preference=(
                         0 if field_name == "text" else 1,
                         _rating_preference(review.rating),
-                        _word_count(span),
+                        _length_preference(words),
                     ),
                 )
             )

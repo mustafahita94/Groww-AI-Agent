@@ -219,6 +219,8 @@ def test_fast_run_returns_cached_pulse_without_pipeline(
     assert body["status"] == "succeeded"
     assert body.get("cached") is True
     assert body["weeks"] == 4
+    assert isinstance(body.get("pulse"), dict)
+    assert body["pulse"]["review_count"] == 42
 
     latest = client.get("/pulse/latest?weeks=4")
     assert latest.status_code == 200

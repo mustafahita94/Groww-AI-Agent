@@ -230,6 +230,7 @@ def run_pipeline(
                 period_end=windowed.period_end,
                 max_words=config.settings.max_words,
                 review_count=len(themed),
+                themes=config.themes,
             )
         else:
             groq_client = client if client is not None else GroqClient(project_root=root)

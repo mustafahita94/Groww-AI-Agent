@@ -502,8 +502,27 @@ async function triggerRangeRun(
         fast: Boolean(fast) && !publishDocs && !sendEmail,
       }),
     )
+    // Inline / cached fast responses include the pulse — paint immediately.
     if (result?.status === 'succeeded') {
-      await finishSucceededRun(range)
+      if (result.pulse && pulseMatchesRange(result.pulse, range)) {
+        commitPulseAndRange(result.pulse, range, {
+          bannerText: result.cached
+            ? `Cached ${range.weeks}-week analysis (${formatNumber(result.pulse.review_count)} reviews)`
+            : `Live ${range.weeks}-week analysis (${formatNumber(result.pulse.review_count)} reviews)`,
+        })
+        setLoadStatus('Ready')
+      } else {
+        await finishSucceededRun(range)
+      }
+      setWeekControlsBusy(false)
+      loadInFlight = false
+      return result
+    }
+    if (result?.status === 'failed') {
+      const reason = result.reason || 'Analysis failed'
+      setLoadStatus(`${range.weeks}w analysis failed: ${reason}`)
+      restoreDisplayedControls()
+      if (!displayedPulse) showEmptyDashboard(reason)
       setWeekControlsBusy(false)
       loadInFlight = false
       return result
@@ -1189,12 +1208,18 @@ function applyThemesPage(pulse) {
     }
     if (drawer.sentiment) drawer.sentiment.innerHTML = renderSentimentBar(theme)
     if (drawer.insight) {
-      drawer.insight.textContent =
-        mom.tone === 'hot'
-          ? `${formatNumber(theme.recent_week_count)} of ${formatNumber(theme.mention_count)} mentions landed in the most recent week — this theme is accelerating.`
-          : mom.tone === 'cool'
-            ? `Only ${formatNumber(theme.recent_week_count)} recent-week mentions — volume may be easing versus the full window.`
-            : `Steady mix of recent and earlier-window mentions; watch rating (${formatRating(theme.average_rating)}★) for drift.`
+      const insightRows = Array.isArray(pulse.insights) ? pulse.insights : []
+      const matched = insightRows.find((row) => row?.theme_id === theme.theme_id)
+      if (matched?.text) {
+        drawer.insight.textContent = matched.text
+      } else {
+        drawer.insight.textContent =
+          mom.tone === 'hot'
+            ? `${formatNumber(theme.recent_week_count)} of ${formatNumber(theme.mention_count)} mentions landed in the most recent week — this theme is accelerating.`
+            : mom.tone === 'cool'
+              ? `Only ${formatNumber(theme.recent_week_count)} recent-week mentions — volume may be easing versus the full window.`
+              : `Steady mix of recent and earlier-window mentions; watch rating (${formatRating(theme.average_rating)}★) for drift.`
+      }
     }
   }
 

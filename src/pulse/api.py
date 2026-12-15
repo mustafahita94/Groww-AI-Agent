@@ -382,7 +382,7 @@ def _find_active_run(
         created = _parse_run_timestamp(row.get("created_at") or row.get("updated_at"))
         age_s = (now - created).total_seconds() if created is not None else 10_000
         # Queued but never picked up (dead worker / test leftover) — expire it.
-        if status == "queued" and age_s > 45:
+        if status == "queued" and age_s > 20:
             run_store.update_run(
                 row["id"],
                 status="failed",
@@ -393,7 +393,7 @@ def _find_active_run(
             )
             continue
         # Running too long without finishing — do not keep reusing it.
-        if status == "running" and age_s > 600:
+        if status == "running" and age_s > 180:
             run_store.update_run(
                 row["id"],
                 status="failed",
@@ -534,7 +534,50 @@ def start_run(request: RunRequest) -> dict[str, Any]:
                 "period_start": request.period_start,
                 "period_end": request.period_end,
                 "cached": True,
+                "pulse": cached,
             }
+
+        # Fast chip switches run inline (usually a few seconds) so the UI never
+        # polls a background worker that can appear stuck / time out.
+        # Expire dead queued/running rows for this window first.
+        _find_active_run(
+            weeks=weeks,
+            period_start=request.period_start,
+            period_end=request.period_end,
+        )
+        row = run_store.create_run(
+            weeks=weeks,
+            publish_docs=False,
+            send_email=False,
+            period_start=request.period_start,
+            period_end=request.period_end,
+        )
+        payload = request.model_copy(
+            update={"weeks": None if custom else weeks, "fast": True},
+        )
+        _execute_run(row["id"], payload)
+        finished = run_store.get_run(row["id"]) or row
+        pulse_payload = _read_json(OUTPUT_DIR / "pulse_latest.json")
+        if not isinstance(pulse_payload, dict):
+            pulse_payload = load_pulse(
+                OUTPUT_DIR,
+                weeks,
+                period_start=request.period_start,
+                period_end=request.period_end,
+            )
+        return {
+            "id": finished["id"],
+            "status": finished.get("status") or "failed",
+            "weeks": weeks,
+            "period_start": request.period_start,
+            "period_end": request.period_end,
+            "fast": True,
+            "inline": True,
+            "success": bool(finished.get("success")),
+            "reason": finished.get("reason") or "",
+            "review_count": finished.get("review_count") or 0,
+            "pulse": pulse_payload if isinstance(pulse_payload, dict) else None,
+        }
 
     active = _find_active_run(
         weeks=weeks,

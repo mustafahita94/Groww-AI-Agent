@@ -190,6 +190,19 @@ def build_pulse_latest(
             row["theme_name"] = name_by_id.get(str(action.theme_id or ""), "")
         actions_payload.append(row)
 
+    insights_payload: list[dict[str, Any]] = []
+    for theme in top_themes:
+        text = (pulse.insights or {}).get(theme.theme_id, "").strip()
+        if not text:
+            continue
+        insights_payload.append(
+            {
+                "theme_id": theme.theme_id,
+                "theme_name": theme.name,
+                "text": text,
+            }
+        )
+
     body_html = ""
     try:
         from pulse.format_delivery import build_email_html
@@ -219,6 +232,7 @@ def build_pulse_latest(
         "top_themes": top_payload,
         "quotes": quotes_payload,
         "actions": actions_payload,
+        "insights": insights_payload,
         "body": pulse.body,
         "body_html": body_html,
         "word_count": pulse.word_count,
