@@ -237,40 +237,27 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
     <div class="flex-1 min-w-0 flex flex-col">
       <!-- Consistent Top Bar -->
       <header class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border-b border-light-outline-variant dark:border-dark-outline-variant px-gutter-md md:px-gutter-xl py-gutter-md flex flex-wrap items-center justify-between gap-gutter-md">
-        <div class="flex flex-wrap items-center gap-gutter-sm">
-          <span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-sm">
-            com.nextbillion.groww · en_IN
-          </span>
-          <span data-bind="period" class="font-mono text-mono-md text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-md">Select a week window</span>
+        <div class="flex flex-col gap-gutter-xs min-w-0">
+          <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tracking-wide uppercase">Analysis window</span>
+          <span data-bind="period" class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">Choose a week window</span>
         </div>
         <div class="flex flex-wrap items-center justify-end gap-gutter-sm">
-        <div class="flex flex-wrap items-center gap-gutter-sm" data-slot="week-filter">
-          <label class="inline-flex items-center gap-gutter-xs font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            <span>Date range</span>
-            <select data-bind="week-filter" class="rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low px-gutter-sm py-gutter-xs font-body text-body-md text-light-on-surface dark:text-dark-on-surface">
-              <option value="8">8 weeks</option>
-              <option value="10" selected>10 weeks</option>
-              <option value="custom">Custom</option>
-            </select>
-          </label>
-          <div data-bind="custom-range" class="hidden flex-wrap items-center gap-gutter-xs">
-            <label class="inline-flex items-center gap-gutter-xs font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              <span>From</span>
-              <input type="date" data-bind="period-start" class="rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low px-gutter-sm py-gutter-xs font-body text-body-md text-light-on-surface dark:text-dark-on-surface" />
-            </label>
-            <label class="inline-flex items-center gap-gutter-xs font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-              <span>To</span>
-              <input type="date" data-bind="period-end" class="rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low px-gutter-sm py-gutter-xs font-body text-body-md text-light-on-surface dark:text-dark-on-surface" />
-            </label>
+        <div class="inline-flex flex-wrap items-center gap-gutter-sm p-gutter-xs rounded-md bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant" data-slot="week-filter">
+          <span class="pl-gutter-sm font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Show last</span>
+          <div role="group" aria-label="Week window" class="inline-flex flex-wrap items-center gap-gutter-xs">
+            <button type="button" data-bind="week-chip" data-weeks="2" aria-pressed="true" class="min-w-[2.75rem] px-gutter-sm py-gutter-xs rounded font-label text-label-md bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary transition-colors duration-state-change">2w</button>
+            <button type="button" data-bind="week-chip" data-weeks="4" aria-pressed="false" class="min-w-[2.75rem] px-gutter-sm py-gutter-xs rounded font-label text-label-md bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest text-light-on-surface dark:text-dark-on-surface hover:bg-light-secondary-container dark:hover:bg-dark-secondary-container transition-colors duration-state-change">4w</button>
+            <button type="button" data-bind="week-chip" data-weeks="6" aria-pressed="false" class="min-w-[2.75rem] px-gutter-sm py-gutter-xs rounded font-label text-label-md bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest text-light-on-surface dark:text-dark-on-surface hover:bg-light-secondary-container dark:hover:bg-dark-secondary-container transition-colors duration-state-change">6w</button>
+            <button type="button" data-bind="week-chip" data-weeks="8" aria-pressed="false" class="min-w-[2.75rem] px-gutter-sm py-gutter-xs rounded font-label text-label-md bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest text-light-on-surface dark:text-dark-on-surface hover:bg-light-secondary-container dark:hover:bg-dark-secondary-container transition-colors duration-state-change">8w</button>
+            <button type="button" data-bind="week-chip" data-weeks="10" aria-pressed="false" class="min-w-[2.75rem] px-gutter-sm py-gutter-xs rounded font-label text-label-md bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest text-light-on-surface dark:text-dark-on-surface hover:bg-light-secondary-container dark:hover:bg-dark-secondary-container transition-colors duration-state-change">10w</button>
+            <button type="button" data-bind="week-chip" data-weeks="12" aria-pressed="false" class="min-w-[2.75rem] px-gutter-sm py-gutter-xs rounded font-label text-label-md bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest text-light-on-surface dark:text-dark-on-surface hover:bg-light-secondary-container dark:hover:bg-dark-secondary-container transition-colors duration-state-change">12w</button>
           </div>
-          <button type="button" data-action="apply-week" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-sm rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container font-label text-label-md text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors">
-            Apply range
+          <span data-bind="load-status" class="inline-flex items-center px-gutter-sm py-gutter-xs rounded-full bg-success-container text-on-success-container font-label text-label-sm">Ready</span>
+          <button type="button" data-action="run-pulse" data-weeks="2" data-publish="false" data-email="false" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-md hover:bg-light-primary-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">refresh</span>
+            <span>Refresh</span>
           </button>
         </div>
-        <a href="./new-run.html" data-action="run-pulse" data-weeks="10" data-publish="false" data-email="false" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg hover:bg-light-primary-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary transition-colors duration-state-change ease-state-change">
-          <span class="material-symbols-outlined text-title-md" aria-hidden="true">play_arrow</span>
-          <span data-design-text-token="label-lg">Run weekly pulse</span>
-        </a>
         </div>
       </header>
 
@@ -389,7 +376,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             <div class="flex items-center justify-between gap-gutter-md">
               <div>
                 <h2 class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-md">What users are talking about</h2>
-                <p data-bind="top-themes-caption" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">Loading themes…</p>
+                <p data-bind="top-themes-caption" class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">Choose 2–12 weeks to load themes</p>
               </div>
               <a href="./themes.html" class="font-label text-label-md text-light-primary dark:text-dark-primary hover:underline inline-flex items-center gap-gutter-xs">
                 <span data-bind="all-themes-link" data-design-text-token="label-md">All themes</span>
@@ -398,13 +385,13 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             </div>
 
             <div data-bind="top-themes-list" class="flex flex-col gap-gutter-sm">
-              <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Loading live themes…</p>
+              <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Waiting for pulse data…</p>
             </div>
           </div>
 
           <!-- Secondary Panel: Rating Distribution (1-5★) -->
           <aside data-bind="rating-distribution" class="lg:col-span-4 bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
-            <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Loading rating distribution…</p>
+            <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Waiting for pulse data…</p>
           </aside>
         </section>
 
@@ -422,7 +409,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           </div>
 
           <div data-bind="quotes-preview" class="grid grid-cols-1 md:grid-cols-3 gap-gutter-md items-stretch">
-            <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Loading quotes…</p>
+            <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Waiting for pulse data…</p>
           </div>
         </section>
 
@@ -440,7 +427,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           </div>
 
           <div data-bind="actions-preview" class="grid grid-cols-1 md:grid-cols-3 gap-gutter-md items-stretch">
-            <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Loading actions…</p>
+            <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Waiting for pulse data…</p>
           </div>
         </section>
       </main>

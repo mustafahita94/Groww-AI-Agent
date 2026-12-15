@@ -146,10 +146,18 @@ def test_publish_only_for_validated_cleaned_pulse(tmp_path: Path) -> None:
     assert args["document_id"] == "doc-abc-123"
     assert args["mode"] == "append_and_format"
     assert args["dry_run"] is True
-    assert args["request_id"] == "pulse-docs-2026-12-12"
+    assert args["request_id"].startswith("pulse-docs-")
+    assert args["request_id"] != "pulse-docs-2026-12-12"
     assert "Groww Weekly Review Pulse — 2026-12-12" in args["text"]
     assert isinstance(args.get("formatting"), list) and args["formatting"]
-    assert args["formatting"][0]["paragraph_style"]["named_style_type"] == "NORMAL_TEXT"
+    assert any(
+        item.get("paragraph_style", {}).get("named_style_type") == "HEADING_1"
+        for item in args["formatting"]
+    )
+    assert any(
+        item.get("paragraph_style", {}).get("named_style_type") == "HEADING_2"
+        for item in args["formatting"]
+    )
     assert "Top themes" in args["text"]
     assert "End of weekly pulse" not in args["text"]
     assert "Sample Reviewer" not in args["text"]
@@ -157,7 +165,7 @@ def test_publish_only_for_validated_cleaned_pulse(tmp_path: Path) -> None:
 
     index = json.loads((tmp_path / "doc_index.json").read_text(encoding="utf-8"))
     assert index["document_id"] == "doc-abc-123"
-    assert index["request_id"] == "pulse-docs-2026-12-12"
+    assert index["request_id"] == result.request_id
     assert index["dry_run"] is True
 
 

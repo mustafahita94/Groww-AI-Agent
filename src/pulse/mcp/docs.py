@@ -12,7 +12,7 @@ from urllib.parse import urlparse
 
 from pulse.format_delivery import build_docs_append_text as _build_docs_append_text
 from pulse.format_delivery import build_docs_report
-from pulse.mcp.client import DOCS_TOOL_NAME, McpClient, McpError, SupportsMcp
+from pulse.mcp.client import DOCS_TOOL_NAME, McpClient, McpError, SupportsMcp, new_request_id
 from pulse.models import PulsePayload
 from pulse.validate import scan_identity_patterns
 
@@ -157,7 +157,9 @@ def publish_pulse_to_docs(
         )
 
     period_end = _as_date_text(pulse.period_end) or "unknown"
-    req_id = request_id or f"pulse-docs-{period_end}"
+    # Unique per publish so formatting payload changes are not blocked by
+    # MCP IDEMPOTENCY_CONFLICT against an earlier pulse-docs-{date} key.
+    req_id = request_id or new_request_id("pulse-docs")
 
     try:
         client.require_tool(DOCS_TOOL_NAME)
@@ -180,7 +182,13 @@ def publish_pulse_to_docs(
     if status == "failed":
         error = payload.get("error") or {}
         message = error.get("message") if isinstance(error, dict) else None
-        raise DocsDeliveryError(message or "update_google_doc failed")
+        code = error.get("code") if isinstance(error, dict) else None
+        if not message and isinstance(error, str):
+            message = error
+        detail = message or "update_google_doc failed"
+        if code:
+            detail = f"{code}: {detail}"
+        raise DocsDeliveryError(detail)
 
     document_url = _document_url_from_payload(doc_id, payload)
     # Guard against accidental local-file URLs from malformed payloads.

@@ -10,7 +10,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 from pulse.format_delivery import build_email_html, html_to_scan_text
-from pulse.mcp.client import EMAIL_TOOL_NAME, McpError, SupportsMcp
+from pulse.mcp.client import EMAIL_TOOL_NAME, McpError, SupportsMcp, new_request_id
 from pulse.models import PulsePayload
 from pulse.validate import scan_identity_patterns
 
@@ -172,8 +172,9 @@ def send_pulse_email(
             + ", ".join(sorted(set(identity_hits)))
         )
 
-    period_end = _as_date_text(pulse.period_end) or "unknown"
-    req_id = request_id or f"pulse-email-{period_end}"
+    # Unique per send so payload changes (new week window / body) do not hit
+    # MCP IDEMPOTENCY_CONFLICT against an earlier pulse-email-{date} key.
+    req_id = request_id or new_request_id("pulse-email")
 
     try:
         client.require_tool(EMAIL_TOOL_NAME)
@@ -196,7 +197,13 @@ def send_pulse_email(
     if status == "failed":
         error = payload.get("error") or {}
         message = error.get("message") if isinstance(error, dict) else None
-        raise GmailDeliveryError(message or "send_email failed")
+        code = error.get("code") if isinstance(error, dict) else None
+        if not message and isinstance(error, str):
+            message = error
+        detail = message or "send_email failed"
+        if code:
+            detail = f"{code}: {detail}"
+        raise GmailDeliveryError(detail)
 
     message_id = _message_id_from_payload(payload, dry_run=dry_run)
     if not message_id and not dry_run:

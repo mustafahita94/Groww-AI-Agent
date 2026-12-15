@@ -45,15 +45,17 @@ MUTED_TEXT = {
 TITLE_TEXT = {
     "bold": True,
     "font_family": FONT,
-    "font_size_pt": 16,
+    "font_size_pt": 18,
     "foreground_color": COLOR_TITLE,
 }
+TITLE_PARAGRAPH = {"named_style_type": "HEADING_1"}
 SECTION_TEXT = {
     "bold": True,
     "font_family": FONT,
-    "font_size_pt": 11,
+    "font_size_pt": 13,
     "foreground_color": COLOR_SECTION,
 }
+SECTION_PARAGRAPH = {"named_style_type": "HEADING_2"}
 BOLD_BODY = {
     "bold": True,
     "font_family": FONT,
@@ -314,8 +316,13 @@ def build_docs_report(
     # Breathing room from previous week content.
     builder.add_paragraph("", text_style=MUTED_TEXT, blank_after=1)
 
-    # Title — NORMAL_TEXT avoids Docs Heading margin bloat.
-    builder.add_paragraph(heading, text_style=TITLE_TEXT, blank_after=1)
+    # Title uses HEADING_1 so Docs shows clear hierarchy (not plain body text).
+    builder.add_paragraph(
+        heading,
+        text_style=TITLE_TEXT,
+        paragraph_style=TITLE_PARAGRAPH,
+        blank_after=1,
+    )
 
     # One compact summary strip.
     summary_bits: list[str] = []
@@ -329,7 +336,12 @@ def build_docs_report(
         builder.add_paragraph("  ·  ".join(summary_bits), text_style=MUTED_TEXT, blank_after=2)
 
     def _section(label: str) -> None:
-        builder.add_paragraph(label, text_style=SECTION_TEXT, blank_after=1)
+        builder.add_paragraph(
+            label,
+            text_style=SECTION_TEXT,
+            paragraph_style=SECTION_PARAGRAPH,
+            blank_after=1,
+        )
 
     # Themes
     theme_items = parsed["sections"].get("Top themes") or []
@@ -382,6 +394,62 @@ def build_docs_report(
     return text, builder.formatting
 
 
+def _email_theme_item(item: str) -> str:
+    name, rest = _split_theme_item(item)
+    metrics, insight = _theme_metrics_and_insight(rest, name) if rest else ("", "")
+    blocks = [
+        f'<div style="font-weight:700;color:#171D19;margin:0 0 4px;">'
+        f"{html.escape(name)}</div>"
+    ]
+    if metrics:
+        blocks.append(
+            f'<div style="font-size:12px;color:#6E7A71;margin:0 0 6px;">'
+            f"{html.escape(metrics)}</div>"
+        )
+    if insight:
+        blocks.append(
+            f'<div style="font-size:14px;line-height:1.5;color:#1F2937;">'
+            f"{html.escape(insight)}</div>"
+        )
+    return "".join(blocks)
+
+
+def _email_quote_item(item: str) -> str:
+    quote, rating = _parse_quote(item)
+    rating_html = (
+        f'<div style="font-size:12px;color:#BA1A1A;font-weight:600;margin:6px 0 0;">'
+        f"Rating {html.escape(rating)}</div>"
+        if rating
+        else ""
+    )
+    return (
+        f'<div style="font-size:14px;line-height:1.55;color:#374151;font-style:italic;">'
+        f"“{html.escape(quote)}”</div>{rating_html}"
+    )
+
+
+def _email_action_item(item: str) -> str:
+    theme, owner, action = _parse_action(item)
+    owner_html = (
+        f'<span style="display:inline-block;padding:2px 8px;border-radius:999px;'
+        f'background:#C0E9CF;color:#456A56;font-size:11px;font-weight:700;'
+        f'margin:0 8px 6px 0;">{html.escape(owner)}</span>'
+        if owner
+        else ""
+    )
+    theme_html = (
+        f'<div style="font-size:12px;color:#6E7A71;margin:6px 0 0;">'
+        f"Theme: {html.escape(theme)}</div>"
+        if theme
+        else ""
+    )
+    return (
+        f"{owner_html}"
+        f'<div style="font-size:14px;line-height:1.5;color:#1F2937;">'
+        f"{html.escape(action)}</div>{theme_html}"
+    )
+
+
 def build_email_html(
     pulse: PulsePayload,
     *,
@@ -399,71 +467,73 @@ def build_email_html(
         "sections": {name: [] for name in SECTION_HEADERS},
     }
 
-    def _clean_item(item: str) -> str:
-        text = item.strip()
-        text = re.sub(r"^[-*]\s+", "", text)
-        text = re.sub(r"^\d+\.\s+", "", text)
-        return html.escape(text)
-
     parts: list[str] = [
         "<!DOCTYPE html>",
         '<html><head><meta charset="utf-8"></head>',
-        '<body style="margin:0;padding:0;background:#f4f6f8;'
-        'font-family:Segoe UI,Helvetica,Arial,sans-serif;color:#1a1a1a;">',
-        '<div style="max-width:640px;margin:24px auto;padding:28px 32px;'
-        'background:#ffffff;border:1px solid #e5e7eb;border-radius:8px;">',
-        f'<h1 style="margin:0 0 8px;font-size:22px;line-height:1.3;">{html.escape(heading)}</h1>',
-        '<p style="margin:0 0 16px;font-size:13px;color:#6b7280;">'
-        "Weekly product review pulse</p>",
+        '<body style="margin:0;padding:0;background:#F5FBF4;'
+        'font-family:Segoe UI,Helvetica,Arial,sans-serif;color:#171D19;">',
+        '<div style="max-width:640px;margin:24px auto;padding:0;'
+        'background:#ffffff;border:1px solid #BDCAC0;border-radius:12px;'
+        'overflow:hidden;">',
+        '<div style="background:#006B47;padding:18px 28px;">'
+        '<div style="font-size:13px;letter-spacing:0.04em;text-transform:uppercase;'
+        'color:#71DBA6;font-weight:700;margin:0 0 6px;">Groww · Weekly Review Pulse</div>'
+        f'<h1 style="margin:0;font-size:22px;line-height:1.3;color:#FFFFFF;">'
+        f"{html.escape(heading)}</h1></div>",
+        '<div style="padding:24px 28px 28px;">',
     ]
 
     meta_lines = parsed["meta_lines"]
     if meta_lines:
-        parts.append('<table style="width:100%;border-collapse:collapse;margin:0 0 20px;">')
+        parts.append(
+            '<table style="width:100%;border-collapse:collapse;margin:0 0 22px;'
+            'background:#F0F5EF;border-radius:8px;">'
+        )
         for meta in meta_lines:
             if ":" in meta:
                 label, value = meta.split(":", 1)
                 parts.append(
                     "<tr>"
-                    f'<td style="padding:4px 12px 4px 0;color:#6b7280;font-size:13px;'
+                    f'<td style="padding:10px 14px;color:#3E4942;font-size:13px;'
                     f'white-space:nowrap;">{html.escape(label.strip())}</td>'
-                    f'<td style="padding:4px 0;font-size:13px;font-weight:600;">'
+                    f'<td style="padding:10px 14px;font-size:13px;font-weight:700;'
+                    f'color:#171D19;text-align:right;">'
                     f"{html.escape(value.strip())}</td>"
                     "</tr>"
                 )
         parts.append("</table>")
 
-    section_styles = {
-        "Top themes": ("ol", "Top themes"),
-        "What users said": ("ul", "What users said"),
-        "Next actions": ("ol", "Next actions"),
+    section_renderers = {
+        "Top themes": ("Top themes", _email_theme_item),
+        "What users said": ("What users said", _email_quote_item),
+        "Next actions": ("Next actions", _email_action_item),
     }
-    for key, (list_tag, label) in section_styles.items():
+    for key, (label, renderer) in section_renderers.items():
         items = parsed["sections"].get(key) or []
         if not items:
             continue
         parts.append(
-            f'<h2 style="margin:22px 0 10px;font-size:16px;border-bottom:1px solid #e5e7eb;'
-            f'padding-bottom:6px;color:#0B57D0;">{html.escape(label)}</h2>'
-        )
-        parts.append(
-            f'<{list_tag} style="margin:0 0 8px 18px;padding:0;font-size:14px;line-height:1.55;">'
+            f'<h2 style="margin:8px 0 12px;font-size:16px;border-bottom:2px solid #C0E9CF;'
+            f'padding-bottom:8px;color:#006B47;">{html.escape(label)}</h2>'
         )
         for item in items:
-            parts.append(f'<li style="margin:0 0 8px;">{_clean_item(item)}</li>')
-        parts.append(f"</{list_tag}>")
+            parts.append(
+                '<div style="margin:0 0 14px;padding:12px 14px;background:#F5FBF4;'
+                'border:1px solid #EAEFE9;border-radius:8px;">'
+                f"{renderer(item)}</div>"
+            )
 
     link = (doc_link or "").strip()
     if link:
         safe_link = html.escape(link, quote=True)
         parts.append(
-            '<p style="margin:24px 0 0;padding-top:16px;border-top:1px solid #e5e7eb;'
+            '<p style="margin:20px 0 0;padding-top:16px;border-top:1px solid #BDCAC0;'
             'font-size:14px;">'
-            f'<a href="{safe_link}" style="color:#0b57d0;font-weight:600;">'
-            "Open the Google Doc</a></p>"
+            f'<a href="{safe_link}" style="color:#006B47;font-weight:700;'
+            'text-decoration:none;">Open the Google Doc →</a></p>'
         )
 
-    parts.extend(["</div>", "</body></html>"])
+    parts.extend(["</div>", "</div>", "</body></html>"])
     return "\n".join(parts)
 
 

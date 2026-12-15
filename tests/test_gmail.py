@@ -160,7 +160,8 @@ def test_send_email_dry_run_payload(tmp_path: Path) -> None:
     assert result.dry_run is True
     assert result.recipient == "alias@example.com"
     assert result.message_id == "msg-stub-001"
-    assert result.request_id == "pulse-email-2026-12-12"
+    assert result.request_id.startswith("pulse-email-")
+    assert result.request_id != "pulse-email-2026-12-12"
     assert len(client.calls) == 1
     name, args = client.calls[0]
     assert name == EMAIL_TOOL_NAME
@@ -168,7 +169,8 @@ def test_send_email_dry_run_payload(tmp_path: Path) -> None:
     assert args["subject"] == "Groww Weekly Review Pulse — 2026-12-12"
     assert args["body_format"] == "html"
     assert args["dry_run"] is True
-    assert args["request_id"] == "pulse-email-2026-12-12"
+    assert args["request_id"] == result.request_id
+    assert args["request_id"].startswith("pulse-email-")
     assert "Withdrawal took three days" in args["body"]
     assert doc_link in args["body"]
     assert "<h1" in args["body"]

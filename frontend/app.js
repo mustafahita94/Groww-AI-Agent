@@ -1,6 +1,7 @@
 import { PULSE_CONFIG } from './config.js'
 import {
   fetchLatestPulse,
+  fetchRun,
   fetchRuns,
   formatNumber,
   formatPct,
@@ -9,9 +10,14 @@ import {
   startRun,
 } from './api.js'
 
-const WEEK_OPTIONS = [8, 10]
-const RANGE_STORAGE_KEY = 'pulse_date_range'
+const WEEK_OPTIONS = PULSE_CONFIG.weekOptions || [2, 4, 6, 8, 10, 12]
+const RANGE_STORAGE_KEY = PULSE_CONFIG.rangeStorageKey || 'pulse_date_range'
 const OWNERS = ['Product', 'Growth', 'Support']
+// API preset `weeks` only accepts 8–12; shorter windows use explicit dates.
+const SHORT_WEEK_PRESETS = new Set(WEEK_OPTIONS.filter((w) => w < 8))
+
+let activeRunId = null
+let loadInFlight = false
 
 function $(selector, root = document) {
   return root.querySelector(selector)
@@ -67,100 +73,107 @@ function persistRange(range) {
   }
 }
 
-function selectedRange() {
-  const modeEl = $('[data-bind="week-filter"]')
-  const mode = modeEl?.value || '10'
-  if (mode === 'custom') {
-    const start = $('[data-bind="period-start"]')?.value
-    const end = $('[data-bind="period-end"]')?.value
-    if (start && end) {
-      return { mode: 'custom', period_start: start, period_end: end, weeks: null }
-    }
-    const stored = loadStoredRange()
-    if (stored?.mode === 'custom' && stored.period_start && stored.period_end) {
-      return {
-        mode: 'custom',
-        period_start: stored.period_start,
-        period_end: stored.period_end,
-        weeks: null,
-      }
-    }
-    return {
-      mode: 'custom',
-      period_start: isoWeeksAgo(PULSE_CONFIG.defaultWeeks),
-      period_end: isoToday(),
-      weeks: null,
-    }
+function selectedWeeksFromControls() {
+  const pressed = $('[data-bind="week-chip"][aria-pressed="true"]')
+  if (pressed) {
+    const weeks = Number(pressed.dataset.weeks)
+    if (WEEK_OPTIONS.includes(weeks)) return weeks
   }
+  const select = $('select[data-bind="week-filter"]')
+  if (select) {
+    const weeks = Number(select.value)
+    if (WEEK_OPTIONS.includes(weeks)) return weeks
+  }
+  return null
+}
 
-  const weeks = Number(mode)
+function selectedRange() {
+  const weeksFromUi = selectedWeeksFromControls()
+  const weeks = weeksFromUi ?? Number(PULSE_CONFIG.defaultWeeks)
   if (WEEK_OPTIONS.includes(weeks)) {
-    return { mode: String(weeks), weeks, period_start: null, period_end: null }
+    return {
+      mode: String(weeks),
+      weeks,
+      period_start: isoWeeksAgo(weeks),
+      period_end: isoToday(),
+    }
   }
 
   const stored = loadStoredRange()
-  if (stored?.mode === 'custom' && stored.period_start && stored.period_end) {
-    return {
-      mode: 'custom',
-      period_start: stored.period_start,
-      period_end: stored.period_end,
-      weeks: null,
-    }
-  }
   if (stored?.weeks && WEEK_OPTIONS.includes(Number(stored.weeks))) {
+    const storedWeeks = Number(stored.weeks)
     return {
-      mode: String(stored.weeks),
-      weeks: Number(stored.weeks),
-      period_start: null,
-      period_end: null,
+      mode: String(storedWeeks),
+      weeks: storedWeeks,
+      period_start: isoWeeksAgo(storedWeeks),
+      period_end: isoToday(),
     }
   }
+
+  const fallback = PULSE_CONFIG.defaultWeeks
   return {
-    mode: String(PULSE_CONFIG.defaultWeeks),
-    weeks: PULSE_CONFIG.defaultWeeks,
-    period_start: null,
-    period_end: null,
+    mode: String(fallback),
+    weeks: fallback,
+    period_start: isoWeeksAgo(fallback),
+    period_end: isoToday(),
   }
 }
 
-function syncCustomVisibility(mode) {
-  $$('[data-bind="custom-range"]').forEach((el) => {
-    el.classList.toggle('hidden', mode !== 'custom')
-    el.classList.toggle('flex', mode === 'custom')
+function setLoadStatus(message) {
+  const text = message || 'Ready'
+  const busy = /analyz|running|updating|loading/i.test(text)
+  $$('[data-bind="load-status"]').forEach((el) => {
+    el.textContent = text
+    el.classList.toggle('bg-warning-container', busy)
+    el.classList.toggle('text-on-warning-container', busy)
+    el.classList.toggle('bg-success-container', !busy)
+    el.classList.toggle('text-on-success-container', !busy)
+  })
+}
+
+function setWeekControlsBusy(busy) {
+  $$('[data-bind="week-chip"]').forEach((el) => {
+    el.disabled = Boolean(busy)
+  })
+  $$('select[data-bind="week-filter"]').forEach((el) => {
+    el.disabled = Boolean(busy)
+  })
+  $$('[data-action="run-pulse"]').forEach((el) => {
+    el.setAttribute('aria-busy', busy ? 'true' : 'false')
+    if ('disabled' in el) el.disabled = Boolean(busy)
   })
 }
 
 function syncRangeControls(range) {
-  $$('[data-bind="week-filter"]').forEach((el) => {
-    el.value = range.mode === 'custom' ? 'custom' : String(range.weeks || range.mode)
+  const weeks = String(range.weeks || range.mode || PULSE_CONFIG.defaultWeeks)
+  $$('select[data-bind="week-filter"]').forEach((el) => {
+    el.value = weeks
   })
-  if (range.mode === 'custom') {
-    $$('[data-bind="period-start"]').forEach((el) => {
-      el.value = range.period_start || isoWeeksAgo(PULSE_CONFIG.defaultWeeks)
-    })
-    $$('[data-bind="period-end"]').forEach((el) => {
-      el.value = range.period_end || isoToday()
-    })
-  }
-  syncCustomVisibility(range.mode === 'custom' ? 'custom' : String(range.weeks || range.mode))
+  $$('[data-bind="week-chip"]').forEach((el) => {
+    const active = String(el.dataset.weeks) === weeks
+    el.setAttribute('aria-pressed', active ? 'true' : 'false')
+    el.classList.toggle('bg-light-primary', active)
+    el.classList.toggle('dark:bg-dark-primary', active)
+    el.classList.toggle('text-light-on-primary', active)
+    el.classList.toggle('dark:text-dark-on-primary', active)
+    el.classList.toggle('bg-light-surface-container-lowest', !active)
+    el.classList.toggle('dark:bg-dark-surface-container-lowest', !active)
+    el.classList.toggle('text-light-on-surface', !active)
+    el.classList.toggle('dark:text-dark-on-surface', !active)
+  })
   $$('[data-action="run-pulse"]').forEach((el) => {
-    if (range.mode === 'custom') {
-      el.dataset.weeks = ''
-      el.dataset.periodStart = range.period_start || ''
-      el.dataset.periodEnd = range.period_end || ''
-    } else {
-      el.dataset.weeks = String(range.weeks)
-      delete el.dataset.periodStart
-      delete el.dataset.periodEnd
-    }
+    el.dataset.weeks = weeks
+    el.dataset.periodStart = range.period_start || ''
+    el.dataset.periodEnd = range.period_end || ''
   })
 }
 
 function runPayloadFromRange(range, extras = {}) {
-  if (range.mode === 'custom') {
+  // Presets under 8 weeks must use an explicit date window (API weeks band is 8–12).
+  if (SHORT_WEEK_PRESETS.has(Number(range.weeks)) || range.period_start) {
     return {
-      period_start: range.period_start,
-      period_end: range.period_end,
+      period_start: range.period_start || isoWeeksAgo(range.weeks || PULSE_CONFIG.defaultWeeks),
+      period_end: range.period_end || isoToday(),
       publish_docs: false,
       send_email: false,
       ...extras,
@@ -174,128 +187,156 @@ function runPayloadFromRange(range, extras = {}) {
   }
 }
 
+function showEmptyDashboard(message) {
+  const text = message || 'Pick a week window to load themes.'
+  setText('[data-bind="top-themes-caption"]', text)
+  setText('[data-bind="run-status"]', 'Analyzing…')
+  const themesList = $('[data-bind="top-themes-list"]')
+  if (themesList) {
+    themesList.innerHTML = `<p class="font-body text-body-md text-light-on-surface-variant">${escapeHtml(text)}</p>`
+  }
+  const ratingAside = $('[data-bind="rating-distribution"]')
+  if (ratingAside) {
+    ratingAside.innerHTML = `<p class="font-body text-body-sm text-light-on-surface-variant">${escapeHtml(text)}</p>`
+  }
+  const quotesPreview = $('[data-bind="quotes-preview"]')
+  if (quotesPreview) {
+    quotesPreview.innerHTML = `<p class="font-body text-body-md text-light-on-surface-variant">${escapeHtml(text)}</p>`
+  }
+  const actionsPreview = $('[data-bind="actions-preview"]')
+  if (actionsPreview) {
+    actionsPreview.innerHTML = `<p class="font-body text-body-md text-light-on-surface-variant">${escapeHtml(text)}</p>`
+  }
+  const themesTbody = $('#themes-tbody') || $('[data-bind="themes-tbody"]')
+  if (themesTbody) {
+    themesTbody.innerHTML = `<tr><td colspan="4" class="px-gutter-md py-gutter-md font-body text-body-md text-light-on-surface-variant">${escapeHtml(text)}</td></tr>`
+  }
+  const quotesGrid = $('#quotes-grid') || $('[data-bind="quotes-grid"]')
+  if (quotesGrid) {
+    quotesGrid.innerHTML = `<p class="font-body text-body-md text-light-on-surface-variant">${escapeHtml(text)}</p>`
+  }
+  const actionsGrid = $('[data-bind="actions-grid"]')
+  if (actionsGrid) {
+    actionsGrid.innerHTML = `<p class="font-body text-body-md text-light-on-surface-variant">${escapeHtml(text)}</p>`
+  }
+}
+
 async function pollRun(runId) {
-  const { fetchRun } = await import('./api.js')
+  activeRunId = runId
   let attempts = 0
-  const timer = setInterval(async () => {
-    attempts += 1
-    try {
-      const row = await fetchRun(runId)
-      if (row.status === 'succeeded' || row.status === 'failed') {
-        clearInterval(timer)
-        if (row.status === 'succeeded') {
-          window.location.reload()
-        } else {
-          alert(row.reason || 'Run failed')
-          window.location.reload()
+  return new Promise((resolve) => {
+    const timer = setInterval(async () => {
+      attempts += 1
+      try {
+        const row = await fetchRun(runId)
+        if (row.status === 'succeeded' || row.status === 'failed') {
+          clearInterval(timer)
+          if (activeRunId === runId) activeRunId = null
+          if (row.status === 'succeeded') {
+            setLoadStatus('Updating dashboard…')
+            await hydrateSharedPulse({ autoStartIfMissing: false })
+            setLoadStatus('Ready')
+            resolve(true)
+          } else {
+            const reason = row.reason || 'Run failed'
+            setLoadStatus(reason)
+            showEmptyDashboard(reason)
+            alert(reason)
+            resolve(false)
+          }
+          setWeekControlsBusy(false)
+          loadInFlight = false
         }
+      } catch {
+        /* keep polling briefly */
       }
-    } catch {
-      /* keep polling briefly */
-    }
-    if (attempts > 120) clearInterval(timer)
-  }, 3000)
+      if (attempts > 120) {
+        clearInterval(timer)
+        if (activeRunId === runId) activeRunId = null
+        setLoadStatus('Timed out — try again')
+        setWeekControlsBusy(false)
+        loadInFlight = false
+        resolve(false)
+      }
+    }, 2500)
+  })
+}
+
+async function triggerRangeRun(range, { publishDocs = false, sendEmail = false } = {}) {
+  if (loadInFlight) return null
+  loadInFlight = true
+  persistRange(range)
+  syncRangeControls(range)
+  setWeekControlsBusy(true)
+  setLoadStatus(`Analyzing last ${range.weeks} week${range.weeks === 1 ? '' : 's'}…`)
+  showEmptyDashboard('Analyzing reviews — themes will appear here shortly.')
+  try {
+    const result = await startRun(
+      runPayloadFromRange(range, {
+        publish_docs: publishDocs,
+        send_email: sendEmail,
+      }),
+    )
+    setLoadStatus('Running pipeline…')
+    await pollRun(result.id)
+    return result
+  } catch (err) {
+    const message = err.message || 'Could not start analysis'
+    setLoadStatus(message)
+    showEmptyDashboard(message)
+    setWeekControlsBusy(false)
+    loadInFlight = false
+    throw err
+  }
 }
 
 function wireRunButtons() {
   $$('[data-action="run-pulse"]').forEach((el) => {
     el.addEventListener('click', async (event) => {
       event.preventDefault()
-      const original = el.textContent
-      el.setAttribute('aria-busy', 'true')
-      if ('disabled' in el) el.disabled = true
+      const range = selectedRange()
+      const publishDocs = el.dataset.publish === 'true'
+      const sendEmail = el.dataset.email === 'true'
       try {
-        const range = selectedRange()
-        persistRange(range)
-        const publishDocs = el.dataset.publish === 'true'
-        const sendEmail = el.dataset.email === 'true'
-        const result = await startRun(
-          runPayloadFromRange(range, {
-            publish_docs: publishDocs,
-            send_email: sendEmail,
-          }),
-        )
-        el.textContent = 'Running…'
-        pollRun(result.id)
+        await triggerRangeRun(range, { publishDocs, sendEmail })
       } catch (err) {
         alert(err.message || 'Could not start run')
-        el.textContent = original
-        el.removeAttribute('aria-busy')
-        if ('disabled' in el) el.disabled = false
       }
     })
   })
 }
 
+async function onWeekSelected(weeks) {
+  if (!WEEK_OPTIONS.includes(weeks) || loadInFlight) return
+  const next = {
+    mode: String(weeks),
+    weeks,
+    period_start: isoWeeksAgo(weeks),
+    period_end: isoToday(),
+  }
+  syncRangeControls(next)
+  try {
+    await triggerRangeRun(next)
+  } catch {
+    /* status already shown */
+  }
+}
+
 function wireWeekFilter() {
   const range = selectedRange()
   syncRangeControls(range)
+  setLoadStatus('Ready')
 
-  $$('[data-bind="week-filter"]').forEach((el) => {
-    el.addEventListener('change', () => {
-      if (el.value === 'custom') {
-        const next = {
-          mode: 'custom',
-          weeks: null,
-          period_start:
-            $('[data-bind="period-start"]')?.value || isoWeeksAgo(PULSE_CONFIG.defaultWeeks),
-          period_end: $('[data-bind="period-end"]')?.value || isoToday(),
-        }
-        persistRange(next)
-        syncRangeControls(next)
-        return
-      }
-      const weeks = Number(el.value)
-      if (WEEK_OPTIONS.includes(weeks)) {
-        const next = { mode: String(weeks), weeks, period_start: null, period_end: null }
-        persistRange(next)
-        syncRangeControls(next)
-      }
+  $$('select[data-bind="week-filter"]').forEach((el) => {
+    el.addEventListener('change', async () => {
+      await onWeekSelected(Number(el.value))
     })
   })
 
-  $$('[data-bind="period-start"], [data-bind="period-end"]').forEach((el) => {
-    el.addEventListener('change', () => {
-      const next = {
-        mode: 'custom',
-        weeks: null,
-        period_start: $('[data-bind="period-start"]')?.value || isoWeeksAgo(PULSE_CONFIG.defaultWeeks),
-        period_end: $('[data-bind="period-end"]')?.value || isoToday(),
-      }
-      persistRange(next)
-      syncRangeControls(next)
-    })
-  })
-
-  $$('[data-action="apply-week"]').forEach((el) => {
+  $$('[data-bind="week-chip"]').forEach((el) => {
     el.addEventListener('click', async (event) => {
       event.preventDefault()
-      const original = el.textContent
-      const range = selectedRange()
-      if (range.mode === 'custom') {
-        if (!range.period_start || !range.period_end) {
-          alert('Pick both From and To dates')
-          return
-        }
-        if (range.period_start > range.period_end) {
-          alert('From date must be on or before To date')
-          return
-        }
-      }
-      persistRange(range)
-      el.setAttribute('aria-busy', 'true')
-      if ('disabled' in el) el.disabled = true
-      el.textContent = 'Loading…'
-      try {
-        const result = await startRun(runPayloadFromRange(range))
-        el.textContent = 'Loading…'
-        pollRun(result.id)
-      } catch (err) {
-        alert(err.message || 'Could not load that date range')
-        el.textContent = original
-        el.removeAttribute('aria-busy')
-        if ('disabled' in el) el.disabled = false
-      }
+      await onWeekSelected(Number(el.dataset.weeks))
     })
   })
 }
@@ -313,6 +354,7 @@ function wireEmailButtons() {
         el.textContent = 'Email sent'
         const mailEl = $('[data-bind="mail-status"]')
         if (mailEl) mailEl.textContent = 'Gmail sent'
+        setText('[data-bind="run-status"]', 'Last run: Success')
         alert(
           result.dry_run
             ? `Email dry-run OK (${result.recipient})`
@@ -324,7 +366,11 @@ function wireEmailButtons() {
           if ('disabled' in el) el.disabled = false
         }, 1500)
       } catch (err) {
-        alert(err.message || 'Could not send email')
+        const raw = String(err.message || 'Could not send email')
+        const friendly = raw.includes('IDEMPOTENCY_CONFLICT')
+          ? 'Email could not be sent because a previous send used the same id. Try again.'
+          : raw.replace(/^status=failed\s*\|\s*/i, '').slice(0, 280)
+        alert(friendly || 'Could not send email')
         el.textContent = original
         el.removeAttribute('aria-busy')
         if ('disabled' in el) el.disabled = false
@@ -399,9 +445,29 @@ function neuShare(theme) {
   return 0
 }
 
+function formatFriendlyDate(iso) {
+  if (!iso) return '—'
+  const date = new Date(`${String(iso).slice(0, 10)}T12:00:00`)
+  if (Number.isNaN(date.getTime())) return String(iso).slice(0, 10)
+  return date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+}
+
+function formatPeriodLabel(pulse) {
+  const weeks = Number(pulse?.window_weeks)
+  const start = formatFriendlyDate(pulse?.period_start)
+  const end = formatFriendlyDate(pulse?.period_end)
+  if (Number.isFinite(weeks) && weeks > 0) {
+    return `${start} – ${end} · ${weeks} wk${weeks === 1 ? '' : 's'}`
+  }
+  if (pulse?.period_start || pulse?.period_end) {
+    return `${start} – ${end}`
+  }
+  return 'Choose a week window'
+}
+
 function applyPeriod(pulse, { syncFilter = true } = {}) {
   if (!pulse) return
-  const period = `${pulse.period_start || '—'} → ${pulse.period_end || '—'} (${pulse.window_weeks || '—'} wks)`
+  const period = formatPeriodLabel(pulse)
   $$('[data-bind="period"]').forEach((el) => {
     el.textContent = period
   })
@@ -412,21 +478,13 @@ function applyPeriod(pulse, { syncFilter = true } = {}) {
       const next = {
         mode: String(weeks),
         weeks,
-        period_start: null,
-        period_end: null,
-      }
-      syncRangeControls(next)
-      persistRange(next)
-    } else {
-      const next = {
-        mode: 'custom',
-        weeks: null,
         period_start: pulse.period_start,
         period_end: pulse.period_end,
       }
       syncRangeControls(next)
       persistRange(next)
     }
+    // Keep the user's selected preset when the pulse window doesn't match 1/2/4 exactly.
   }
 
   const synced = pulse.period_end ? `Period end: ${pulse.period_end}` : 'No live pulse yet'
@@ -859,10 +917,11 @@ function applyWeeklyPulse(pulse) {
   }
 }
 
-async function hydrateSharedPulse() {
+async function hydrateSharedPulse({ autoStartIfMissing = true } = {}) {
   try {
     const pulse = await fetchLatestPulse()
-    applyPeriod(pulse)
+    const weeks = Number(pulse.window_weeks)
+    applyPeriod(pulse, { syncFilter: WEEK_OPTIONS.includes(weeks) })
     const page = document.body.dataset.page
     if (page === 'dashboard') applyDashboard(pulse)
     if (page === 'weekly-pulse') applyWeeklyPulse(pulse)
@@ -872,15 +931,39 @@ async function hydrateSharedPulse() {
 
     const banner = $('[data-bind="api-status"]')
     if (banner) {
-      banner.textContent = 'Live data from API'
+      banner.textContent = WEEK_OPTIONS.includes(weeks)
+        ? 'Live data from API'
+        : `Showing latest pulse (${weeks || '—'} wks). Choose 2–12 weeks to refresh.`
       banner.classList.remove('hidden')
     }
+    if (!loadInFlight) setLoadStatus('Ready')
+    return pulse
   } catch (err) {
+    const detail = String(err.message || '')
+    const missingPulse =
+      detail.includes('No pulse available') ||
+      detail.includes('404') ||
+      detail.toLowerCase().includes('not found')
     const banner = $('[data-bind="api-status"]')
     if (banner) {
-      banner.textContent = `Showing empty state — API offline (${err.message})`
+      banner.textContent = missingPulse
+        ? 'No pulse yet — starting analysis for the selected week window…'
+        : `Could not load pulse (${detail})`
       banner.classList.remove('hidden')
     }
+    showEmptyDashboard(
+      missingPulse
+        ? 'No pulse yet. Starting analysis…'
+        : 'Could not reach the pulse API.',
+    )
+    if (autoStartIfMissing && missingPulse && !loadInFlight) {
+      try {
+        await triggerRangeRun(selectedRange())
+      } catch {
+        /* status already shown */
+      }
+    }
+    return null
   }
 }
 
@@ -898,7 +981,7 @@ async function hydrateHistory() {
         : 'No runs yet'
     }
     if (!runs.length) {
-      tbody.innerHTML = `<tr><td colspan="5" class="px-gutter-md py-gutter-md font-body text-body-md text-light-on-surface-variant">No runs yet. Apply a date range to start one.</td></tr>`
+      tbody.innerHTML = `<tr><td colspan="5" class="px-gutter-md py-gutter-md font-body text-body-md text-light-on-surface-variant">No runs yet. Choose 2–12 weeks on the dashboard to start one.</td></tr>`
       return
     }
     tbody.innerHTML = runs

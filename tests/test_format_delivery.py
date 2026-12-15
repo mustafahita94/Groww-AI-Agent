@@ -90,11 +90,13 @@ def test_docs_report_is_professional() -> None:
         item.get("text_style", {}).get("foreground_color") == "#0B57D0"
         for item in formatting
     )
-    # Prefer NORMAL_TEXT over bulky heading styles for a one-page report.
-    assert all(
-        item.get("paragraph_style", {}).get("named_style_type") == "NORMAL_TEXT"
+    assert any(
+        item.get("paragraph_style", {}).get("named_style_type") == "HEADING_1"
         for item in formatting
-        if item.get("paragraph_style")
+    )
+    assert any(
+        item.get("paragraph_style", {}).get("named_style_type") == "HEADING_2"
+        for item in formatting
     )
     for item in formatting:
         target = item["target"]
@@ -111,9 +113,12 @@ def test_email_html_is_scannable_and_linkable() -> None:
     )
     assert "<h1" in html_body
     assert "<h2" in html_body
-    assert "<ol" in html_body
-    assert "<ul" in html_body
+    assert "Top themes" in html_body
+    assert "What users said" in html_body
+    assert "Next actions" in html_body
+    assert "#006B47" in html_body
     assert "Open the Google Doc" in html_body
+    assert "Product" in html_body
     scan = html_to_scan_text(html_body)
     assert "Withdrawal took three days" in scan
     assert "<" not in scan
