@@ -1,0 +1,33 @@
+# Raw public exports may contain reviewer display names.
+data/raw/*
+!data/raw/.gitkeep
+
+# Processed outputs and generated pulse artifacts.
+data/processed/*
+!data/processed/.gitkeep
+output/*
+!output/.gitkeep
+
+# Local recipient or environment overrides.
+config/local.yaml
+config/recipient.local.yaml
+.env
+
+# Virtual environments and Python caches.
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+*.egg-info/
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.env
+
+# Scratch notes that may contain secrets
+Untitled
+

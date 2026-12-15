@@ -1,0 +1,78 @@
+import { PULSE_CONFIG } from './config.js'
+
+async function getJson(url) {
+  const response = await fetch(url, {
+    headers: { Accept: 'application/json' },
+  })
+  if (!response.ok) {
+    const detail = await response.text()
+    throw new Error(detail || `Request failed (${response.status})`)
+  }
+  return response.json()
+}
+
+export async function fetchLatestPulse() {
+  return getJson(`${PULSE_CONFIG.apiBaseUrl}/pulse/latest`)
+}
+
+export async function fetchThemes() {
+  return getJson(`${PULSE_CONFIG.apiBaseUrl}/themes`)
+}
+
+export async function fetchRuns(limit = 20) {
+  return getJson(`${PULSE_CONFIG.apiBaseUrl}/runs?limit=${limit}`)
+}
+
+export async function fetchRun(id) {
+  return getJson(`${PULSE_CONFIG.apiBaseUrl}/runs/${encodeURIComponent(id)}`)
+}
+
+export async function startRun(payload) {
+  const body = payload || { weeks: 10, publish_docs: true, send_email: true }
+  const response = await fetch(PULSE_CONFIG.runProxyPath, {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(body),
+  })
+  if (!response.ok) {
+    let message = `Run failed (${response.status})`
+    try {
+      const err = await response.json()
+      message = err.detail || err.error || message
+    } catch {
+      /* ignore */
+    }
+    throw new Error(typeof message === 'string' ? message : JSON.stringify(message))
+  }
+  return response.json()
+}
+
+export function formatNumber(value) {
+  if (value == null || Number.isNaN(Number(value))) return '—'
+  return Number(value).toLocaleString('en-IN')
+}
+
+export function formatPct(share) {
+  if (share == null) return '—'
+  const pct = share <= 1 ? share * 100 : share
+  return `${Math.round(pct)}%`
+}
+
+export function formatRating(value) {
+  if (value == null || Number.isNaN(Number(value))) return '—'
+  return Number(value).toFixed(1)
+}
+
+window.PulseAPI = {
+  fetchLatestPulse,
+  fetchThemes,
+  fetchRuns,
+  fetchRun,
+  startRun,
+  formatNumber,
+  formatPct,
+  formatRating,
+}

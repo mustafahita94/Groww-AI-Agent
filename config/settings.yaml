@@ -1,0 +1,13 @@
+app_id: com.nextbillion.groww
+locale: en_IN
+export_path: data/raw/groww_reviews.csv
+window_weeks: 10
+max_themes: 5
+top_themes: 3
+quote_count: 3
+action_count: 3
+max_words: 250
+draft_recipient: self
+doc_title_prefix: Groww Weekly Review Pulse
+mcp_server_url: https://mcp-server-git-main-mustafahita94.vercel.app/mcp
+doc_id: ""

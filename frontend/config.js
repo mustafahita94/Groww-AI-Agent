@@ -1,0 +1,18 @@
+/**
+ * Public frontend config. No secrets here.
+ * Set VITE_API_BASE_URL at build/dev time (Vercel env or frontend/.env).
+ */
+const apiBase = (
+  import.meta.env.VITE_API_BASE_URL ||
+  (typeof window !== 'undefined' && window.PULSE_API_BASE) ||
+  'http://127.0.0.1:8000'
+).replace(/\/$/, '')
+
+export const PULSE_CONFIG = {
+  apiBaseUrl: apiBase,
+  runProxyPath: '/api/runs',
+}
+
+if (typeof window !== 'undefined') {
+  window.PULSE_CONFIG = PULSE_CONFIG
+}

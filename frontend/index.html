@@ -1,0 +1,682 @@
+﻿<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard — Groww Weekly Review Pulse</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'groww-mint': '#00D09C',
+        'success': '#006B47',
+        'on-success': '#FFFFFF',
+        'success-container': '#D1FAE5',
+        'on-success-container': '#064E3B',
+        'warning': '#B45309',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FEF3C7',
+        'on-warning-container': '#78350F',
+        'light-primary': '#006B47',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#00875A',
+        'light-on-primary-container': '#FFFFFF',
+        'light-secondary': '#416652',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#C0E9CF',
+        'light-on-secondary-container': '#456A56',
+        'light-tertiary': '#9B403E',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#BA5855',
+        'light-on-tertiary-container': '#FFFFFF',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#F5FBF4',
+        'light-on-background': '#171D19',
+        'light-surface': '#F5FBF4',
+        'light-surface-dim': '#D6DBD5',
+        'light-surface-bright': '#F5FBF4',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F0F5EF',
+        'light-surface-container': '#EAEFE9',
+        'light-surface-container-high': '#E4EAE3',
+        'light-surface-container-highest': '#DEE4DE',
+        'light-on-surface': '#171D19',
+        'light-surface-variant': '#D9E6DB',
+        'light-on-surface-variant': '#3E4942',
+        'light-outline': '#6E7A71',
+        'light-outline-variant': '#BDCAC0',
+        'light-inverse-surface': '#2C322E',
+        'light-inverse-on-surface': '#EDF2EC',
+        'light-inverse-primary': '#71DBA6',
+        'light-shadow': '#000000',
+        'light-scrim': '#000000',
+        'dark-primary': '#71DBA6',
+        'dark-on-primary': '#003823',
+        'dark-primary-container': '#00875A',
+        'dark-on-primary-container': '#FFFFFF',
+        'dark-secondary': '#A7D0B7',
+        'dark-on-secondary': '#113726',
+        'dark-secondary-container': '#2B503D',
+        'dark-on-secondary-container': '#99C2A9',
+        'dark-tertiary': '#FFB3AF',
+        'dark-on-tertiary': '#5F1416',
+        'dark-tertiary-container': '#BA5855',
+        'dark-on-tertiary-container': '#FFFFFF',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#0F1511',
+        'dark-on-background': '#DEE4DE',
+        'dark-surface': '#0F1511',
+        'dark-surface-dim': '#0F1511',
+        'dark-surface-bright': '#353B36',
+        'dark-surface-container-lowest': '#0A0F0C',
+        'dark-surface-container-low': '#171D19',
+        'dark-surface-container': '#1B211D',
+        'dark-surface-container-high': '#262B27',
+        'dark-surface-container-highest': '#303632',
+        'dark-on-surface': '#DEE4DE',
+        'dark-surface-variant': '#3E4942',
+        'dark-on-surface-variant': '#BDCAC0',
+        'dark-outline': '#87948B',
+        'dark-outline-variant': '#3E4942',
+        'dark-inverse-surface': '#DEE4DE',
+        'dark-inverse-on-surface': '#2C322E',
+        'dark-inverse-primary': '#006C47',
+        'dark-shadow': '#000000',
+        'dark-scrim': '#000000',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '40px',
+        'page-margin': '32px',
+      },
+      fontFamily: {
+        'display': ['"Red Hat Display"', 'sans-serif'],
+        'headline': ['"Red Hat Display"', 'sans-serif'],
+        'title': ['"Commissioner"', 'sans-serif'],
+        'body': ['"Commissioner"', 'sans-serif'],
+        'label': ['"Commissioner"', 'sans-serif'],
+        'mono': ['"Reddit Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-lg': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '-0.15px', fontWeight: '600' }],
+        'headline-sm': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '21px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.3px', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['11px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Commissioner:wght@400;500;600;700&amp;family=Red+Hat+Display:wght@500;600;700&amp;family=Reddit+Mono:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+    @keyframes barGrow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+    .animate-bar { transform-origin: left center; animation: barGrow 450ms cubic-bezier(0.2, 0, 0, 1) forwards; }
+    @media (prefers-reduced-motion: reduce) { .animate-bar { animation: none; } }
+  </style>
+</head>
+<body data-page="dashboard" class="bg-light-surface dark:bg-dark-surface text-light-on-surface dark:text-dark-on-surface font-body antialiased">
+  <div class="min-h-screen flex flex-col lg:flex-row" data-stitch-vh="min-h-screen===min-h-screen">
+    <!-- Persistent Left Navigation Rail -->
+    <aside class="w-full lg:w-60 lg:min-h-screen shrink-0 bg-light-surface-container-low dark:bg-dark-surface-container-low border-b lg:border-b-0 lg:border-r border-light-outline-variant dark:border-dark-outline-variant flex flex-col justify-between" data-stitch-vh="lg:min-h-screen===lg:min-h-screen">
+      <div class="p-gutter-md flex flex-col gap-gutter-lg">
+        <div class="flex items-center justify-between gap-gutter-sm">
+          <a href="./index.html" class="flex items-center gap-gutter-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-primary rounded">
+            <svg width="32" height="32" viewBox="0 0 32 32" fill="none" aria-hidden="true" class="shrink-0">
+              <circle cx="16" cy="16" r="15" fill="#00875A"></circle>
+              <path d="M8 18.5C10.5 14 13.5 12 16.5 12C19.5 12 21.5 15 24 10.5" stroke="#00D09C" stroke-width="2.5" stroke-linecap="round"></path>
+              <circle cx="24" cy="10.5" r="2.2" fill="#FFFFFF"></circle>
+            </svg>
+            <div class="flex flex-col">
+              <span class="font-headline text-title-md text-light-on-surface dark:text-dark-on-surface leading-tight" data-design-text-token="title-md">Weekly Review Pulse</span>
+              <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="mono-sm">Groww · en_IN</span>
+            </div>
+          </a>
+          <button id="mobile-nav-toggle" type="button" aria-label="Toggle navigation" aria-expanded="false" class="lg:hidden inline-flex items-center justify-center w-9 h-9 rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest text-light-on-surface dark:text-dark-on-surface">
+            <span class="material-symbols-outlined text-headline-sm" aria-hidden="true">menu</span>
+          </button>
+        </div>
+
+        <nav id="primary-nav" aria-label="Primary navigation" class="hidden lg:flex flex-col gap-gutter-xs">
+          <a href="./index.html" aria-current="page" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded bg-light-secondary-container dark:bg-dark-secondary-container text-light-on-secondary-container dark:text-dark-on-secondary-container font-label text-label-lg">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">dashboard</span>
+            <span data-design-text-token="label-lg">Dashboard</span>
+          </a>
+          <a href="./weekly-pulse.html" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface font-label text-label-lg transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">article</span>
+            <span data-design-text-token="label-lg">Weekly Pulse</span>
+          </a>
+          <a href="./themes.html" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface font-label text-label-lg transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">category</span>
+            <span data-design-text-token="label-lg">Themes Explorer</span>
+          </a>
+          <a href="./quotes.html" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface font-label text-label-lg transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">format_quote</span>
+            <span data-design-text-token="label-lg">Quotes Board</span>
+          </a>
+          <a href="./actions.html" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface font-label text-label-lg transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">task_alt</span>
+            <span data-design-text-token="label-lg">Actions Board</span>
+          </a>
+          <a href="./history.html" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface font-label text-label-lg transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">history</span>
+            <span data-design-text-token="label-lg">Run History</span>
+          </a>
+          <a href="./new-run.html" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface font-label text-label-lg transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">play_circle</span>
+            <span data-design-text-token="label-lg">New Run</span>
+          </a>
+          <a href="./settings.html" class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container hover:text-light-on-surface dark:hover:text-dark-on-surface font-label text-label-lg transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">settings</span>
+            <span data-design-text-token="label-lg">Settings</span>
+          </a>
+        </nav>
+      </div>
+
+      <div class="hidden lg:flex flex-col gap-gutter-sm p-gutter-md border-t border-light-outline-variant dark:border-dark-outline-variant">
+        <div class="flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-success-container text-on-success-container w-fit">
+          <span class="material-symbols-outlined text-body-md" aria-hidden="true">verified_user</span>
+          <span class="font-label text-label-sm" data-design-text-token="label-sm">No PII · Anonymized</span>
+        </div>
+        <button id="theme-toggle" type="button" class="flex items-center justify-between px-gutter-sm py-gutter-xs rounded text-light-on-surface-variant dark:text-dark-on-surface-variant hover:bg-light-surface-container dark:hover:bg-dark-surface-container font-label text-label-md transition-colors duration-state-change">
+          <span data-design-text-token="label-md">Appearance</span>
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">contrast</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Workspace Column -->
+    <div class="flex-1 min-w-0 flex flex-col">
+      <!-- Consistent Top Bar -->
+      <header class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border-b border-light-outline-variant dark:border-dark-outline-variant px-gutter-md md:px-gutter-xl py-gutter-md flex flex-wrap items-center justify-between gap-gutter-md">
+        <div class="flex flex-wrap items-center gap-gutter-sm">
+          <span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-sm">
+            com.nextbillion.groww · en_IN
+          </span>
+          <span data-bind="period" class="font-mono text-mono-md text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-md">
+            2026-10-06 → 2026-12-15 (10 wks)
+          </span>
+        </div>
+        <a href="./new-run.html" data-action="run-pulse" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg hover:bg-light-primary-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary transition-colors duration-state-change ease-state-change">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">play_arrow</span>
+          <span data-design-text-token="label-lg">Run weekly pulse</span>
+        </a>
+      </header>
+
+      <!-- Main Content -->
+      <main class="flex-1 max-w-[1200px] w-full mx-auto px-gutter-md md:px-gutter-xl py-gutter-lg flex flex-col gap-gutter-xl">
+        <!-- Hero Strip -->
+        <section class="flex flex-col md:flex-row md:items-end justify-between gap-gutter-md">
+          <div class="flex flex-col gap-gutter-xs">
+            <h1 data-component-id="typography-display" data-component-type="typography" data-component-variant="display" data-design-text-token="display-lg" class="font-headline text-display-lg-mobile md:text-display-lg text-light-on-surface dark:text-dark-on-surface text-balance">
+              This week’s user pulse
+            </h1>
+            <p class="font-body text-body-lg text-light-on-surface-variant dark:text-dark-on-surface-variant max-w-prose text-pretty" data-design-text-token="body-lg">
+              Public Google Play reviews distilled into top themes, verbatim quotes, and next actions for Product, Growth, and Support.
+            </p>
+            <p data-bind="api-status" class="hidden font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant"></p>
+          </div>
+          <div class="flex flex-wrap items-center gap-gutter-sm">
+            <span data-component-id="chip-with-icon" data-component-type="chip" data-component-variant="with-icon" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-success-container text-on-success-container font-label text-label-md">
+              <span class="material-symbols-outlined text-body-md" aria-hidden="true">check_circle</span>
+              <span data-bind="run-status" data-design-text-token="label-md">Last run: Success</span>
+            </span>
+            <a href="./weekly-pulse.html" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant font-label text-label-md text-light-primary dark:text-dark-primary hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low transition-colors duration-state-change">
+              <span data-design-text-token="label-md">Read 1-page memo</span>
+              <span class="material-symbols-outlined text-body-md" aria-hidden="true">arrow_forward</span>
+            </a>
+          </div>
+        </section>
+
+        <!-- 6 KPI Tiles Row -->
+        <section aria-label="Weekly key metrics" class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-gutter-md">
+          <!-- KPI 1: Reviews analyzed -->
+          <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md flex flex-col justify-between gap-gutter-sm">
+            <header class="flex items-center justify-between gap-gutter-xs">
+              <h2 class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-md">Reviews analyzed</h2>
+              <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary" aria-hidden="true">reviews</span>
+            </header>
+            <div class="flex flex-col gap-gutter-xs">
+              <p data-bind="review-count" class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface tabular-nums count-up" data-target="1228" data-design-text-token="headline-lg">1,228</p>
+              <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="mono-sm">10-wk window</span>
+            </div>
+          </article>
+
+          <!-- KPI 2: Average rating + sparkline -->
+          <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md flex flex-col justify-between gap-gutter-sm">
+            <header class="flex items-center justify-between gap-gutter-xs">
+              <h2 class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-md">Average rating</h2>
+              <svg width="44" height="18" viewBox="0 0 44 18" fill="none" aria-hidden="true">
+                <polyline points="2,6 10,8 18,7 26,11 34,10 42,13" stroke="#B45309" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></polyline>
+              </svg>
+            </header>
+            <div class="flex flex-col gap-gutter-xs">
+              <p class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="headline-lg"><span data-bind="average-rating">3.0</span> <span class="text-body-md font-body text-light-on-surface-variant dark:text-dark-on-surface-variant">/ 5</span></p>
+              <span class="font-mono text-mono-sm text-warning" data-design-text-token="mono-sm">-0.12 vs prior wk</span>
+            </div>
+          </article>
+
+          <!-- KPI 3: Negative reviews (1-2★) -->
+          <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md flex flex-col justify-between gap-gutter-sm">
+            <header class="flex items-center justify-between gap-gutter-xs">
+              <h2 class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-md">Negative (1–2★)</h2>
+              <span class="material-symbols-outlined text-title-md text-light-error dark:text-dark-error" aria-hidden="true">trending_down</span>
+            </header>
+            <div class="flex flex-col gap-gutter-xs">
+              <p data-bind="negative-count" class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface tabular-nums count-up" data-target="528" data-design-text-token="headline-lg">528</p>
+              <span class="font-mono text-mono-sm text-light-error dark:text-dark-error" data-design-text-token="mono-sm">43.0% of total</span>
+            </div>
+          </article>
+
+          <!-- KPI 4: Themes covered -->
+          <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md flex flex-col justify-between gap-gutter-sm">
+            <header class="flex items-center justify-between gap-gutter-xs">
+              <h2 class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-md">Themes covered</h2>
+              <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary" aria-hidden="true">category</span>
+            </header>
+            <div class="flex flex-col gap-gutter-xs">
+              <p data-bind="themes-covered" class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="headline-lg">5</p>
+              <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="mono-sm">Top 3 highlighted</span>
+            </div>
+          </article>
+
+          <!-- KPI 5: Top theme share -->
+          <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md flex flex-col justify-between gap-gutter-sm">
+            <header class="flex items-center justify-between gap-gutter-xs">
+              <h2 class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-md">Top theme share</h2>
+              <span class="material-symbols-outlined text-title-md text-light-primary dark:text-dark-primary" aria-hidden="true">donut_large</span>
+            </header>
+            <div class="flex flex-col gap-gutter-xs">
+              <p data-bind="top-theme-share" class="font-headline text-headline-lg text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="headline-lg">41%</p>
+              <span data-bind="top-theme-name" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">Onboarding &amp; KYC</span>
+            </div>
+          </article>
+
+          <!-- KPI 6: Delivery status -->
+          <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md flex flex-col justify-between gap-gutter-sm">
+            <header class="flex items-center justify-between gap-gutter-xs">
+              <h2 class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-md">Delivery status</h2>
+              <span class="material-symbols-outlined text-title-md text-success" aria-hidden="true">send</span>
+            </header>
+            <div class="flex flex-col gap-gutter-xs">
+              <div class="flex items-center gap-gutter-xs text-light-on-surface dark:text-dark-on-surface">
+                <span class="material-symbols-outlined text-body-md text-success" aria-hidden="true">description</span>
+                <span data-bind="docs-status" class="font-label text-label-md" data-design-text-token="label-md">Docs updated</span>
+              </div>
+              <div class="flex items-center gap-gutter-xs text-light-on-surface dark:text-dark-on-surface">
+                <span class="material-symbols-outlined text-body-md text-success" aria-hidden="true">mail</span>
+                <span data-bind="mail-status" class="font-label text-label-md" data-design-text-token="label-md">Gmail draft ready</span>
+              </div>
+            </div>
+          </article>
+        </section>
+
+        <!-- Main Panel (Top 3 Themes) + Secondary Panel (Rating Distribution) -->
+        <section class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-start">
+          <!-- Main Panel: Top 3 Themes Ranked -->
+          <div class="lg:col-span-8 flex flex-col gap-gutter-md">
+            <div class="flex items-center justify-between gap-gutter-md">
+              <div>
+                <h2 class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-md">What users are talking about</h2>
+                <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">Top 3 ranked themes by review volume (83% of all feedback)</p>
+              </div>
+              <a href="./themes.html" class="font-label text-label-md text-light-primary dark:text-dark-primary hover:underline inline-flex items-center gap-gutter-xs">
+                <span data-design-text-token="label-md">All 5 themes</span>
+                <span class="material-symbols-outlined text-body-md" aria-hidden="true">arrow_forward</span>
+              </a>
+            </div>
+
+            <div class="flex flex-col gap-gutter-sm">
+              <!-- Theme 1 -->
+              <a href="./themes.html?theme=onboarding-kyc" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="block bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md hover:border-light-primary dark:hover:border-dark-primary hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low transition-colors duration-state-change">
+                <div class="flex flex-wrap items-center justify-between gap-gutter-sm mb-gutter-xs">
+                  <div class="flex items-center gap-gutter-sm">
+                    <span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-light-secondary-container dark:bg-dark-secondary-container text-light-on-secondary-container dark:text-dark-on-secondary-container font-mono text-mono-sm tabular-nums" data-design-text-token="mono-sm">1</span>
+                    <h3 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">Onboarding and KYC</h3>
+                  </div>
+                  <div class="flex items-center gap-gutter-md">
+                    <span class="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-md">505 reviews (41%)</span>
+                    <span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-0.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-sm">3.48★</span>
+                  </div>
+                </div>
+                <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant mb-gutter-sm text-pretty" data-design-text-token="body-md">
+                  Users appreciate quick demat activation when docs pass first try, but PAN mismatch and video-KYC retry loops stall new signups.
+                </p>
+                <div class="flex items-center gap-gutter-sm">
+                  <div class="flex-1 h-2 rounded-full bg-light-surface-container dark:bg-dark-surface-container overflow-hidden flex animate-bar" role="img" aria-label="Sentiment: 52% positive, 16% neutral, 32% negative">
+                    <div class="h-full bg-light-primary" style="width: 52%"></div>
+                    <div class="h-full bg-light-outline-variant" style="width: 16%"></div>
+                    <div class="h-full bg-light-error" style="width: 32%"></div>
+                  </div>
+                  <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">52% pos · 32% neg</span>
+                </div>
+              </a>
+
+              <!-- Theme 2 -->
+              <a href="./themes.html?theme=trading-orders" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="block bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md hover:border-light-primary dark:hover:border-dark-primary hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low transition-colors duration-state-change">
+                <div class="flex flex-wrap items-center justify-between gap-gutter-sm mb-gutter-xs">
+                  <div class="flex items-center gap-gutter-sm">
+                    <span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-light-secondary-container dark:bg-dark-secondary-container text-light-on-secondary-container dark:text-dark-on-secondary-container font-mono text-mono-sm tabular-nums" data-design-text-token="mono-sm">2</span>
+                    <h3 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">Trading, orders, and market data</h3>
+                  </div>
+                  <div class="flex items-center gap-gutter-md">
+                    <span class="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-md">297 reviews (24%)</span>
+                    <span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-0.5 rounded-full bg-warning-container text-on-warning-container font-mono text-mono-sm tabular-nums" data-design-text-token="mono-sm">2.94★</span>
+                  </div>
+                </div>
+                <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant mb-gutter-sm text-pretty" data-design-text-token="body-md">
+                  F&amp;O traders report option-buying restrictions and chart refresh lag during 9:15 IST market open.
+                </p>
+                <div class="flex items-center gap-gutter-sm">
+                  <div class="flex-1 h-2 rounded-full bg-light-surface-container dark:bg-dark-surface-container overflow-hidden flex animate-bar" role="img" aria-label="Sentiment: 38% positive, 17% neutral, 45% negative">
+                    <div class="h-full bg-light-primary" style="width: 38%"></div>
+                    <div class="h-full bg-light-outline-variant" style="width: 17%"></div>
+                    <div class="h-full bg-light-error" style="width: 45%"></div>
+                  </div>
+                  <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">38% pos · 45% neg</span>
+                </div>
+              </a>
+
+              <!-- Theme 3 -->
+              <a href="./themes.html?theme=payments-withdrawals" data-component-id="card-interactive" data-component-type="card" data-component-variant="interactive" class="block bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md hover:border-light-primary dark:hover:border-dark-primary hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low transition-colors duration-state-change">
+                <div class="flex flex-wrap items-center justify-between gap-gutter-sm mb-gutter-xs">
+                  <div class="flex items-center gap-gutter-sm">
+                    <span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-light-secondary-container dark:bg-dark-secondary-container text-light-on-secondary-container dark:text-dark-on-secondary-container font-mono text-mono-sm tabular-nums" data-design-text-token="mono-sm">3</span>
+                    <h3 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">Payments, deposits, and withdrawals</h3>
+                  </div>
+                  <div class="flex items-center gap-gutter-md">
+                    <span class="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-md">215 reviews (18%)</span>
+                    <span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-0.5 rounded-full bg-light-error-container text-light-on-error-container font-mono text-mono-sm tabular-nums" data-design-text-token="mono-sm">2.57★</span>
+                  </div>
+                </div>
+                <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant mb-gutter-sm text-pretty" data-design-text-token="body-md">
+                  Lowest-rated theme: UPI deposit debits without wallet credit and unclear T+1 withdrawal settlement timelines.
+                </p>
+                <div class="flex items-center gap-gutter-sm">
+                  <div class="flex-1 h-2 rounded-full bg-light-surface-container dark:bg-dark-surface-container overflow-hidden flex animate-bar" role="img" aria-label="Sentiment: 27% positive, 14% neutral, 59% negative">
+                    <div class="h-full bg-light-primary" style="width: 27%"></div>
+                    <div class="h-full bg-light-outline-variant" style="width: 14%"></div>
+                    <div class="h-full bg-light-error" style="width: 59%"></div>
+                  </div>
+                  <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">27% pos · 59% neg</span>
+                </div>
+              </a>
+            </div>
+          </div>
+
+          <!-- Secondary Panel: Rating Distribution (1-5★) -->
+          <aside class="lg:col-span-4 bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
+            <div>
+              <h2 class="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-sm">Rating distribution</h2>
+              <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">1,228 reviews across 1★–5★</p>
+            </div>
+
+            <div class="flex flex-col gap-gutter-sm">
+              <div class="grid grid-cols-12 items-center gap-gutter-sm">
+                <span class="col-span-2 font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-sm">5★</span>
+                <div class="col-span-7 h-2.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container overflow-hidden">
+                  <div class="h-full bg-light-primary rounded-full animate-bar" style="width: 26%"></div>
+                </div>
+                <span class="col-span-3 text-right font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">318 (26%)</span>
+              </div>
+              <div class="grid grid-cols-12 items-center gap-gutter-sm">
+                <span class="col-span-2 font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-sm">4★</span>
+                <div class="col-span-7 h-2.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container overflow-hidden">
+                  <div class="h-full bg-groww-mint rounded-full animate-bar" style="width: 14%"></div>
+                </div>
+                <span class="col-span-3 text-right font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">172 (14%)</span>
+              </div>
+              <div class="grid grid-cols-12 items-center gap-gutter-sm">
+                <span class="col-span-2 font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-sm">3★</span>
+                <div class="col-span-7 h-2.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container overflow-hidden">
+                  <div class="h-full bg-warning rounded-full animate-bar" style="width: 17%"></div>
+                </div>
+                <span class="col-span-3 text-right font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">210 (17%)</span>
+              </div>
+              <div class="grid grid-cols-12 items-center gap-gutter-sm">
+                <span class="col-span-2 font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-sm">2★</span>
+                <div class="col-span-7 h-2.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container overflow-hidden">
+                  <div class="h-full bg-light-tertiary rounded-full animate-bar" style="width: 12%"></div>
+                </div>
+                <span class="col-span-3 text-right font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">149 (12%)</span>
+              </div>
+              <div class="grid grid-cols-12 items-center gap-gutter-sm">
+                <span class="col-span-2 font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-sm">1★</span>
+                <div class="col-span-7 h-2.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container overflow-hidden">
+                  <div class="h-full bg-light-error rounded-full animate-bar" style="width: 31%"></div>
+                </div>
+                <span class="col-span-3 text-right font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">379 (31%)</span>
+              </div>
+            </div>
+
+            <div class="pt-gutter-sm border-t border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between">
+              <span class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">Bimodal split: 1★ vs 5★</span>
+              <span class="font-mono text-mono-sm text-light-error dark:text-dark-error tabular-nums" data-design-text-token="mono-sm">43% negative</span>
+            </div>
+          </aside>
+        </section>
+
+        <!-- Quotes Preview (3 Anonymized Verbatim Snippets) -->
+        <section class="flex flex-col gap-gutter-md">
+          <div class="flex items-center justify-between gap-gutter-md">
+            <div>
+              <h2 class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-md">What users actually said</h2>
+              <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">Anonymized verbatim excerpts — all usernames and device metadata stripped</p>
+            </div>
+            <a href="./quotes.html" class="font-label text-label-md text-light-primary dark:text-dark-primary hover:underline inline-flex items-center gap-gutter-xs">
+              <span data-design-text-token="label-md">Quotes board</span>
+              <span class="material-symbols-outlined text-body-md" aria-hidden="true">arrow_forward</span>
+            </a>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-gutter-md items-stretch">
+            <article class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md flex flex-col justify-between gap-gutter-md h-full">
+              <div class="flex items-center justify-between gap-gutter-sm">
+                <span class="inline-flex items-center gap-gutter-xs font-mono text-mono-sm text-light-error dark:text-dark-error tabular-nums" data-design-text-token="mono-sm">1★ · Negative</span>
+                <span class="px-gutter-sm py-0.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">Verbatim</span>
+              </div>
+              <blockquote class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface text-pretty" data-design-text-token="body-md">
+                “it doesn&#39;t allow to take buy some options”
+              </blockquote>
+              <a href="./quotes.html?theme=trading-orders" class="font-label text-label-sm text-light-primary dark:text-dark-primary hover:underline" data-design-text-token="label-sm">
+                Trading, orders, and market data →
+              </a>
+            </article>
+
+            <article class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md flex flex-col justify-between gap-gutter-md h-full">
+              <div class="flex items-center justify-between gap-gutter-sm">
+                <span class="inline-flex items-center gap-gutter-xs font-mono text-mono-sm text-light-error dark:text-dark-error tabular-nums" data-design-text-token="mono-sm">1★ · Negative</span>
+                <span class="px-gutter-sm py-0.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">Verbatim</span>
+              </div>
+              <blockquote class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface text-pretty" data-design-text-token="body-md">
+                “UPI money deducted from bank but not showing in Groww wallet since morning”
+              </blockquote>
+              <a href="./quotes.html?theme=payments-withdrawals" class="font-label text-label-sm text-light-primary dark:text-dark-primary hover:underline" data-design-text-token="label-sm">
+                Payments, deposits, and withdrawals →
+              </a>
+            </article>
+
+            <article class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md flex flex-col justify-between gap-gutter-md h-full">
+              <div class="flex items-center justify-between gap-gutter-sm">
+                <span class="inline-flex items-center gap-gutter-xs font-mono text-mono-sm text-success tabular-nums" data-design-text-token="mono-sm">5★ · Positive</span>
+                <span class="px-gutter-sm py-0.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">Verbatim</span>
+              </div>
+              <blockquote class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface text-pretty" data-design-text-token="body-md">
+                “this mutual funds is very good for future”
+              </blockquote>
+              <a href="./quotes.html?theme=mutual-funds" class="font-label text-label-sm text-light-primary dark:text-dark-primary hover:underline" data-design-text-token="label-sm">
+                Mutual funds, SIPs, and IPO →
+              </a>
+            </article>
+          </div>
+        </section>
+
+        <!-- Actions Preview (3 Next-Step Cards) -->
+        <section class="flex flex-col gap-gutter-md">
+          <div class="flex items-center justify-between gap-gutter-md">
+            <div>
+              <h2 class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-md">What we should do next</h2>
+              <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-sm">3 concrete action ideas mapped to owner teams</p>
+            </div>
+            <a href="./actions.html" class="font-label text-label-md text-light-primary dark:text-dark-primary hover:underline inline-flex items-center gap-gutter-xs">
+              <span data-design-text-token="label-md">Actions board</span>
+              <span class="material-symbols-outlined text-body-md" aria-hidden="true">arrow_forward</span>
+            </a>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-gutter-md items-stretch">
+            <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md flex flex-col justify-between gap-gutter-md h-full">
+              <header class="flex items-center justify-between gap-gutter-sm">
+                <span class="inline-flex items-center px-gutter-sm py-gutter-xs rounded-full bg-light-secondary-container dark:bg-dark-secondary-container text-light-on-secondary-container dark:text-dark-on-secondary-container font-label text-label-sm" data-design-text-token="label-sm">Product</span>
+                <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">41% volume</span>
+              </header>
+              <div>
+                <h3 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface mb-gutter-xs" data-design-text-token="title-md">Streamline KYC &amp; PAN verification friction</h3>
+                <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty" data-design-text-token="body-sm">Add inline error guidance before selfie/PAN retry lockouts to cut onboarding drop-offs.</p>
+              </div>
+              <footer class="pt-gutter-sm border-t border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between">
+                <span class="font-label text-label-sm text-light-primary dark:text-dark-primary" data-design-text-token="label-sm">Onboarding and KYC</span>
+                <span class="material-symbols-outlined text-body-lg text-light-on-surface-variant dark:text-dark-on-surface-variant" aria-hidden="true">arrow_forward</span>
+              </footer>
+            </article>
+
+            <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md flex flex-col justify-between gap-gutter-md h-full">
+              <header class="flex items-center justify-between gap-gutter-sm">
+                <span class="inline-flex items-center px-gutter-sm py-gutter-xs rounded-full bg-light-secondary-container dark:bg-dark-secondary-container text-light-on-secondary-container dark:text-dark-on-secondary-container font-label text-label-sm" data-design-text-token="label-sm">Growth</span>
+                <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">24% volume</span>
+              </header>
+              <div>
+                <h3 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface mb-gutter-xs" data-design-text-token="title-md">Tutorial for order placement &amp; charts</h3>
+                <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty" data-design-text-token="body-sm">Launch a 60-second in-app walkthrough explaining option margin rules and chart timeframes.</p>
+              </div>
+              <footer class="pt-gutter-sm border-t border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between">
+                <span class="font-label text-label-sm text-light-primary dark:text-dark-primary" data-design-text-token="label-sm">Trading, orders, and market data</span>
+                <span class="material-symbols-outlined text-body-lg text-light-on-surface-variant dark:text-dark-on-surface-variant" aria-hidden="true">arrow_forward</span>
+              </footer>
+            </article>
+
+            <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md flex flex-col justify-between gap-gutter-md h-full">
+              <header class="flex items-center justify-between gap-gutter-sm">
+                <span class="inline-flex items-center px-gutter-sm py-gutter-xs rounded-full bg-light-secondary-container dark:bg-dark-secondary-container text-light-on-secondary-container dark:text-dark-on-secondary-container font-label text-label-sm" data-design-text-token="label-sm">Support</span>
+                <span class="font-mono text-mono-sm text-light-error dark:text-dark-error tabular-nums" data-design-text-token="mono-sm">2.57★ avg</span>
+              </header>
+              <div>
+                <h3 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface mb-gutter-xs" data-design-text-token="title-md">FAQ &amp; chatbot for UPI deposit failures</h3>
+                <p class="font-body text-body-sm text-light-on-surface-variant dark:text-dark-on-surface-variant text-pretty" data-design-text-token="body-sm">Surface live UPI bank status and auto-refund ETA inside Support chat for pending deposits.</p>
+              </div>
+              <footer class="pt-gutter-sm border-t border-light-outline-variant dark:border-dark-outline-variant flex items-center justify-between">
+                <span class="font-label text-label-sm text-light-primary dark:text-dark-primary" data-design-text-token="label-sm">Payments, deposits, and withdrawals</span>
+                <span class="material-symbols-outlined text-body-lg text-light-on-surface-variant dark:text-dark-on-surface-variant" aria-hidden="true">arrow_forward</span>
+              </footer>
+            </article>
+          </div>
+        </section>
+      </main>
+
+      <!-- Footer Strip -->
+      <footer class="border-t border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low px-gutter-md md:px-gutter-xl py-gutter-md">
+        <div class="max-w-[1200px] mx-auto flex flex-wrap items-center justify-between gap-gutter-md">
+          <div class="flex flex-wrap items-center gap-gutter-md">
+            <a href="./weekly-pulse.html" class="inline-flex items-center gap-gutter-xs font-label text-label-md text-light-primary dark:text-dark-primary hover:underline">
+              <span class="material-symbols-outlined text-body-lg" aria-hidden="true">description</span>
+              <span data-design-text-token="label-md">Open Google Doc</span>
+            </a>
+            <a href="./weekly-pulse.html" class="inline-flex items-center gap-gutter-xs font-label text-label-md text-light-primary dark:text-dark-primary hover:underline">
+              <span class="material-symbols-outlined text-body-lg" aria-hidden="true">mail</span>
+              <span data-design-text-token="label-md">Open Gmail draft</span>
+            </a>
+            <a href="./weekly-pulse.html" class="inline-flex items-center gap-gutter-xs font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface">
+              <span class="material-symbols-outlined text-body-lg" aria-hidden="true">download</span>
+              <span data-design-text-token="label-md">Download local pulse</span>
+            </a>
+          </div>
+          <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">
+            Last synced: 2026-12-15 08:00 IST
+          </span>
+        </div>
+      </footer>
+    </div>
+  </div>
+
+  <script>
+    (function() {
+      var toggle = document.getElementById('mobile-nav-toggle');
+      var nav = document.getElementById('primary-nav');
+      if (toggle && nav) {
+        toggle.addEventListener('click', function() {
+          var isHidden = nav.classList.contains('hidden');
+          nav.classList.toggle('hidden', !isHidden);
+          nav.classList.toggle('flex', isHidden);
+          toggle.setAttribute('aria-expanded', String(isHidden));
+        });
+      }
+      var themeBtn = document.getElementById('theme-toggle');
+      try {
+        if (localStorage.getItem('groww-pulse-theme') === 'dark') {
+          document.documentElement.classList.add('dark');
+        }
+      } catch (e) {}
+      if (themeBtn) {
+        themeBtn.addEventListener('click', function() {
+          var isDark = document.documentElement.classList.toggle('dark');
+          try {
+            localStorage.setItem('groww-pulse-theme', isDark ? 'dark' : 'light');
+          } catch (e) {}
+        });
+      }
+    })();
+  </script>
+
+
+  <script type="module" src="./app.js"></script>
+  <script src="./shared.js"></script>
+</body></html>
+

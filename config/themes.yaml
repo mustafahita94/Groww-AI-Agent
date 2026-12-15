@@ -1,0 +1,72 @@
+themes:
+  - id: onboarding_kyc
+    name: Onboarding and KYC
+    order: 1
+    match_phrases:
+      - signup
+      - sign up
+      - kyc
+      - pan
+      - aadhaar
+      - aadhar
+      - verification
+      - account opening
+      - open account
+      - login setup
+      - onboarding
+  - id: payments_withdrawals
+    name: Payments, deposits, and withdrawals
+    order: 2
+    match_phrases:
+      - upi
+      - add money
+      - deposit
+      - withdrawal
+      - withdraw
+      - bank transfer
+      - payment failure
+      - payment failed
+      - payout
+      - funds not credited
+  - id: trading_orders
+    name: Trading, orders, and market data
+    order: 3
+    match_phrases:
+      - buy
+      - sell
+      - order
+      - brokerage
+      - charts
+      - chart
+      - price
+      - f&o
+      - futures
+      - options
+      - execution
+      - market data
+  - id: funds_ipo
+    name: Mutual funds, SIPs, and IPO
+    order: 4
+    match_phrases:
+      - mutual fund
+      - sip
+      - redemption
+      - redeem
+      - ipo
+      - allotment
+      - nav
+      - folio
+  - id: app_support
+    name: App reliability, UX, and support
+    order: 5
+    match_phrases:
+      - crash
+      - lag
+      - bug
+      - ui
+      - statement
+      - notification
+      - customer support
+      - support
+      - slow
+      - freeze
