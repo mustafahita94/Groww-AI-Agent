@@ -9,6 +9,15 @@
     },
     "api/email.js": {
       "maxDuration": 60
+    },
+    "api/pulse.js": {
+      "maxDuration": 60
+    },
+    "api/health.js": {
+      "maxDuration": 60
+    },
+    "api/keepalive.js": {
+      "maxDuration": 60
     }
   }
 }

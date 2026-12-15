@@ -33,7 +33,7 @@ async function fetchWithTimeout(url, options = {}, timeoutMs = PULSE_CONFIG.fetc
 
 async function fetchWithRetry(url, options = {}, { timeoutMs, retries, retryDelayMs } = {}) {
   const maxAttempts = 1 + (retries ?? PULSE_CONFIG.fetchRetries ?? 0)
-  const delayMs = retryDelayMs ?? PULSE_CONFIG.fetchRetryDelayMs ?? 2500
+  const delayMs = retryDelayMs ?? PULSE_CONFIG.fetchRetryDelayMs ?? 1500
   let lastError
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     try {
@@ -47,10 +47,30 @@ async function fetchWithRetry(url, options = {}, { timeoutMs, retries, retryDela
   throw lastError
 }
 
-async function getJson(url) {
-  const response = await fetchWithRetry(url, {
-    headers: { Accept: 'application/json' },
-  })
+function pulseReadUrls() {
+  const urls = []
+  if (PULSE_CONFIG.useSameOriginProxy) {
+    urls.push(PULSE_CONFIG.pulseProxyPath)
+  }
+  urls.push(`${PULSE_CONFIG.apiBaseUrl}/pulse/latest`)
+  return urls
+}
+
+function healthUrls() {
+  const urls = []
+  if (PULSE_CONFIG.useSameOriginProxy) {
+    urls.push(PULSE_CONFIG.healthProxyPath)
+  }
+  urls.push(`${PULSE_CONFIG.apiBaseUrl}/health`)
+  return urls
+}
+
+async function getJson(url, { timeoutMs } = {}) {
+  const response = await fetchWithRetry(
+    url,
+    { headers: { Accept: 'application/json' } },
+    { timeoutMs },
+  )
   if (!response.ok) {
     const detail = await response.text()
     throw new Error(detail || `Request failed (${response.status})`)
@@ -58,34 +78,67 @@ async function getJson(url) {
   return response.json()
 }
 
-/** Wake a spun-down Render free instance before heavier API calls. */
-export async function warmApi({ onStatus } = {}) {
-  const url = `${PULSE_CONFIG.apiBaseUrl}/health`
-  try {
-    onStatus?.('Waking API…')
-    const response = await fetchWithRetry(
-      url,
-      { headers: { Accept: 'application/json' } },
-      { timeoutMs: PULSE_CONFIG.fetchTimeoutMs },
-    )
-    if (!response.ok) {
-      throw new Error(`Health check failed (${response.status})`)
+async function getJsonFirstOk(urls, options = {}) {
+  let lastError
+  for (const url of urls) {
+    try {
+      return await getJson(url, options)
+    } catch (err) {
+      lastError = err
     }
-    return response.json()
+  }
+  throw lastError || new Error('All pulse endpoints failed')
+}
+
+/** Instant static payload shipped with the Vercel UI (never depends on Render). */
+export async function fetchFallbackPulse() {
+  return getJson(PULSE_CONFIG.fallbackPulsePath, { timeoutMs: 8_000 })
+}
+
+/** Best-effort wake — never required for painting the dashboard. */
+export async function warmApi({ onStatus } = {}) {
+  onStatus?.('Checking API…')
+  let lastError
+  for (const url of healthUrls()) {
+    try {
+      const response = await fetchWithTimeout(
+        url,
+        { headers: { Accept: 'application/json' } },
+        PULSE_CONFIG.warmTimeoutMs,
+      )
+      if (!response.ok) {
+        lastError = new Error(`Health check failed (${response.status})`)
+        continue
+      }
+      return response.json()
+    } catch (err) {
+      lastError = err
+    }
+  }
+  throw lastError || new Error('Could not reach pulse API')
+}
+
+export async function fetchLatestPulse({ allowFallback = true } = {}) {
+  try {
+    return await getJsonFirstOk(pulseReadUrls(), {
+      timeoutMs: PULSE_CONFIG.fetchTimeoutMs,
+    })
   } catch (err) {
-    throw new Error(
-      err.message?.includes('timed out')
-        ? 'API is taking too long to wake (Render cold start). Retry in a minute, or upgrade off the free plan.'
-        : err.message || 'Could not reach pulse API',
-    )
+    if (!allowFallback) throw err
+    const fallback = await fetchFallbackPulse()
+    return { ...fallback, _from_ui_fallback: true }
   }
 }
 
-export async function fetchLatestPulse() {
-  return getJson(`${PULSE_CONFIG.apiBaseUrl}/pulse/latest`)
-}
-
 export async function fetchThemes() {
+  if (PULSE_CONFIG.useSameOriginProxy) {
+    try {
+      const pulse = await getJson(PULSE_CONFIG.pulseProxyPath)
+      if (Array.isArray(pulse?.themes)) return pulse.themes
+    } catch {
+      /* fall through */
+    }
+  }
   return getJson(`${PULSE_CONFIG.apiBaseUrl}/themes`)
 }
 
@@ -182,6 +235,7 @@ export function formatRating(value) {
 
 window.PulseAPI = {
   warmApi,
+  fetchFallbackPulse,
   fetchLatestPulse,
   fetchThemes,
   fetchRuns,

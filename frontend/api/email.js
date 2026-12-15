@@ -3,14 +3,14 @@
  * Keeps RUN_API_KEY on the server — never expose it to the browser.
  *
  * Vercel env:
- *   PULSE_API_BASE_URL=https://YOUR-SERVICE.onrender.com
+ *   PULSE_API_BASE_URL=https://groww-ai-agent.onrender.com  (optional; has default)
  *   RUN_API_KEY=<same secret as Render>
  */
 
+import { pulseApiBase, setCors, wakeUpstream } from './_upstream.js'
+
 export default async function handler(req, res) {
-  res.setHeader('Access-Control-Allow-Origin', req.headers.origin || '*')
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS')
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type')
+  setCors(req, res)
 
   if (req.method === 'OPTIONS') {
     res.statusCode = 204
@@ -23,24 +23,13 @@ export default async function handler(req, res) {
     return res.end(JSON.stringify({ error: 'Method not allowed' }))
   }
 
-  const base = (
-    process.env.PULSE_API_BASE_URL ||
-    process.env.RENDER_API_BASE_URL ||
-    process.env.RAILWAY_API_BASE_URL ||
-    ''
-  )
-    .trim()
-    .replace(/\/$/, '')
+  const base = pulseApiBase()
   const apiKey = (process.env.RUN_API_KEY || '').trim()
 
-  if (!base || !apiKey) {
+  if (!apiKey) {
     res.statusCode = 503
     res.setHeader('Content-Type', 'application/json')
-    return res.end(
-      JSON.stringify({
-        error: 'PULSE_API_BASE_URL and RUN_API_KEY must be set on Vercel',
-      }),
-    )
+    return res.end(JSON.stringify({ error: 'RUN_API_KEY must be set on Vercel' }))
   }
 
   let body = req.body
@@ -56,15 +45,7 @@ export default async function handler(req, res) {
   }
 
   try {
-    try {
-      await fetch(`${base}/health`, {
-        headers: { Accept: 'application/json' },
-        signal: AbortSignal.timeout(55_000),
-      })
-    } catch {
-      /* continue */
-    }
-
+    await wakeUpstream(base, 50_000)
     const upstream = await fetch(`${base}/deliver/email`, {
       method: 'POST',
       headers: {
@@ -89,7 +70,7 @@ export default async function handler(req, res) {
     return res.end(
       JSON.stringify({
         error: timedOut
-          ? 'Pulse API timed out while waking (Render cold start). Retry once, or upgrade the Render plan.'
+          ? 'Pulse API timed out while waking (Render cold start). Retry once, or upgrade Render to Starter.'
           : err.message || 'Upstream request failed',
       }),
     )

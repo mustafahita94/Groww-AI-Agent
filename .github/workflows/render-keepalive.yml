@@ -1,0 +1,27 @@
+# Keeps the Render free web service awake by pinging /health every 10 minutes.
+# This is the free, automatic alternative to manual cron env setup.
+name: Render keep-alive
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Wake Render pulse API
+        env:
+          PULSE_API_BASE_URL: https://groww-ai-agent.onrender.com
+          VERCEL_KEEPALIVE_URL: https://groww-ai-agent-delta.vercel.app/api/keepalive
+        run: |
+          set -e
+          TARGET="${PULSE_API_BASE_URL%/}/health"
+          echo "Pinging $TARGET"
+          curl -fsS --max-time 55 "$TARGET" | head -c 400 || true
+          echo
+          echo "Also pinging Vercel keepalive proxy"
+          curl -fsS --max-time 60 "$VERCEL_KEEPALIVE_URL" | head -c 400 || true
+          echo

@@ -1,0 +1,182 @@
+{
+  "title": "Groww Weekly Review Pulse",
+  "period_start": "2026-10-06",
+  "period_end": "2026-12-14",
+  "window_weeks": 10,
+  "review_count": 1284,
+  "average_rating": 3.6,
+  "negative_review_count": 312,
+  "rating_distribution": [
+    { "stars": 5, "count": 410, "share": 0.319 },
+    { "stars": 4, "count": 290, "share": 0.226 },
+    { "stars": 3, "count": 272, "share": 0.212 },
+    { "stars": 2, "count": 148, "share": 0.115 },
+    { "stars": 1, "count": 164, "share": 0.128 }
+  ],
+  "themes": [
+    {
+      "theme_id": "onboarding_kyc",
+      "name": "Onboarding and KYC",
+      "mention_count": 286,
+      "share": 0.223,
+      "average_rating": 2.9,
+      "negative_review_count": 118,
+      "rank": 1,
+      "recent_week_count": 41,
+      "score": 0.91,
+      "positive_share": 0.28,
+      "neutral_share": 0.21,
+      "negative_share": 0.51
+    },
+    {
+      "theme_id": "payments_withdrawals",
+      "name": "Payments, deposits, and withdrawals",
+      "mention_count": 241,
+      "share": 0.188,
+      "average_rating": 3.1,
+      "negative_review_count": 89,
+      "rank": 2,
+      "recent_week_count": 37,
+      "score": 0.84,
+      "positive_share": 0.34,
+      "neutral_share": 0.24,
+      "negative_share": 0.42
+    },
+    {
+      "theme_id": "trading_orders",
+      "name": "Trading, orders, and market data",
+      "mention_count": 198,
+      "share": 0.154,
+      "average_rating": 3.4,
+      "negative_review_count": 61,
+      "rank": 3,
+      "recent_week_count": 29,
+      "score": 0.72,
+      "positive_share": 0.41,
+      "neutral_share": 0.26,
+      "negative_share": 0.33
+    },
+    {
+      "theme_id": "funds_ipo",
+      "name": "Mutual funds, SIPs, and IPO",
+      "mention_count": 156,
+      "share": 0.121,
+      "average_rating": 3.2,
+      "negative_review_count": 48,
+      "rank": 4,
+      "recent_week_count": 22,
+      "score": 0.61,
+      "positive_share": 0.36,
+      "neutral_share": 0.28,
+      "negative_share": 0.36
+    },
+    {
+      "theme_id": "app_support",
+      "name": "App reliability, UX, and support",
+      "mention_count": 132,
+      "share": 0.103,
+      "average_rating": 3.5,
+      "negative_review_count": 38,
+      "rank": 5,
+      "recent_week_count": 18,
+      "score": 0.55,
+      "positive_share": 0.45,
+      "neutral_share": 0.25,
+      "negative_share": 0.3
+    }
+  ],
+  "top_themes": [
+    {
+      "theme_id": "onboarding_kyc",
+      "name": "Onboarding and KYC",
+      "mention_count": 286,
+      "share": 0.223,
+      "average_rating": 2.9,
+      "negative_review_count": 118,
+      "rank": 1,
+      "recent_week_count": 41,
+      "score": 0.91,
+      "positive_share": 0.28,
+      "neutral_share": 0.21,
+      "negative_share": 0.51
+    },
+    {
+      "theme_id": "payments_withdrawals",
+      "name": "Payments, deposits, and withdrawals",
+      "mention_count": 241,
+      "share": 0.188,
+      "average_rating": 3.1,
+      "negative_review_count": 89,
+      "rank": 2,
+      "recent_week_count": 37,
+      "score": 0.84,
+      "positive_share": 0.34,
+      "neutral_share": 0.24,
+      "negative_share": 0.42
+    },
+    {
+      "theme_id": "trading_orders",
+      "name": "Trading, orders, and market data",
+      "mention_count": 198,
+      "share": 0.154,
+      "average_rating": 3.4,
+      "negative_review_count": 61,
+      "rank": 3,
+      "recent_week_count": 29,
+      "score": 0.72,
+      "positive_share": 0.41,
+      "neutral_share": 0.26,
+      "negative_share": 0.33
+    }
+  ],
+  "quotes": [
+    {
+      "text": "KYC keeps failing after I upload Aadhaar — stuck for three days.",
+      "rating": 1,
+      "theme_id": "onboarding_kyc",
+      "theme_name": "Onboarding and KYC",
+      "run_id": "demo-fixture",
+      "source_field": "text"
+    },
+    {
+      "text": "UPI deposit showed success but money never reflected in the wallet.",
+      "rating": 2,
+      "theme_id": "payments_withdrawals",
+      "theme_name": "Payments, deposits, and withdrawals",
+      "run_id": "demo-fixture",
+      "source_field": "text"
+    },
+    {
+      "text": "Order placed at market open but charts lagged and filled late.",
+      "rating": 2,
+      "theme_id": "trading_orders",
+      "theme_name": "Trading, orders, and market data",
+      "run_id": "demo-fixture",
+      "source_field": "text"
+    }
+  ],
+  "actions": [
+    {
+      "theme_id": "onboarding_kyc",
+      "theme_name": "Onboarding and KYC",
+      "text": "Add clearer KYC failure reasons and a retry path with document status."
+    },
+    {
+      "theme_id": "payments_withdrawals",
+      "theme_name": "Payments, deposits, and withdrawals",
+      "text": "Surface pending UPI reconciliation status in-app within 15 minutes."
+    },
+    {
+      "theme_id": "trading_orders",
+      "theme_name": "Trading, orders, and market data",
+      "text": "Prioritize chart/market-data latency during market open windows."
+    }
+  ],
+  "body": "Groww Weekly Review Pulse (10 weeks)\nPeriod: 2026-10-06 → 2026-12-14\nReviews: 1284 | Average rating: 3.6\n\nTop themes\n1. Onboarding and KYC — friction on document upload and verification loops.\n2. Payments, deposits, and withdrawals — UPI success vs wallet credit mismatches.\n3. Trading, orders, and market data — lag around open and delayed fills.\n\nWhat users said\n- \"KYC keeps failing after I upload Aadhaar — stuck for three days.\" (1 star)\n- \"UPI deposit showed success but money never reflected in the wallet.\" (2 star)\n- \"Order placed at market open but charts lagged and filled late.\" (2 star)\n\nNext actions\n1. Add clearer KYC failure reasons and a retry path with document status.\n2. Surface pending UPI reconciliation status in-app within 15 minutes.\n3. Prioritize chart/market-data latency during market open windows.\n",
+  "word_count": 148,
+  "delivery_status": "demo_fixture",
+  "doc_id": null,
+  "doc_link": null,
+  "email_message_id": null,
+  "is_demo_fixture": true
+}

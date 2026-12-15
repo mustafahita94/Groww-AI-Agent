@@ -1,5 +1,6 @@
 import { PULSE_CONFIG } from './config.js'
 import {
+  fetchFallbackPulse,
   fetchLatestPulse,
   fetchRun,
   fetchRuns,
@@ -272,7 +273,7 @@ async function triggerRangeRun(range, { publishDocs = false, sendEmail = false }
   setLoadStatus(`Analyzing last ${range.weeks} week${range.weeks === 1 ? '' : 's'}…`)
   showEmptyDashboard('Analyzing reviews — this can take 1–2 minutes (LLM + clustering).')
   try {
-    await warmApi({ onStatus: setLoadStatus })
+    warmApi({ onStatus: setLoadStatus }).catch(() => {})
     setLoadStatus(`Starting analysis (${range.weeks} wks)…`)
     const result = await startRun(
       runPayloadFromRange(range, {
@@ -920,65 +921,81 @@ function applyWeeklyPulse(pulse) {
   }
 }
 
+function applyPulseToPage(pulse, { bannerText } = {}) {
+  const weeks = Number(pulse.window_weeks)
+  applyPeriod(pulse, { syncFilter: WEEK_OPTIONS.includes(weeks) })
+  const page = document.body.dataset.page
+  if (page === 'dashboard') applyDashboard(pulse)
+  if (page === 'weekly-pulse') applyWeeklyPulse(pulse)
+  if (page === 'themes') applyThemesPage(pulse)
+  if (page === 'quotes') applyQuotesPage(pulse)
+  if (page === 'actions') applyActionsPage(pulse)
+
+  const banner = $('[data-bind="api-status"]')
+  if (banner) {
+    if (bannerText) {
+      banner.textContent = bannerText
+    } else if (pulse._from_ui_fallback || pulse.is_demo_fixture) {
+      banner.textContent =
+        'Instant demo pulse. Choose 2–12 weeks and click Refresh for a live analysis.'
+    } else if (WEEK_OPTIONS.includes(weeks)) {
+      banner.textContent = 'Live data from API'
+    } else {
+      banner.textContent = `Showing latest pulse (${weeks || '—'} wks). Choose 2–12 weeks to refresh.`
+    }
+    banner.classList.remove('hidden')
+  }
+}
+
 async function hydrateSharedPulse({ autoStartIfMissing = false, warm = true } = {}) {
+  // 1) Paint instantly from static fallback so the UI never sits on "Waking API…".
+  let painted = null
+  try {
+    setLoadStatus('Loading…')
+    painted = await fetchFallbackPulse()
+    applyPulseToPage(painted, {
+      bannerText: 'Showing instant demo pulse — refreshing from API in the background…',
+    })
+    if (!loadInFlight) setLoadStatus('Ready')
+  } catch {
+    /* rare: missing public file */
+  }
+
+  // 2) Best-effort live refresh (same-origin proxy → Render). Never blocks first paint.
   try {
     if (warm) {
-      setLoadStatus('Connecting to API…')
-      await warmApi({ onStatus: setLoadStatus })
-      setLoadStatus('Loading pulse…')
+      warmApi({ onStatus: () => {} }).catch(() => {})
     }
-    const pulse = await fetchLatestPulse()
-    const weeks = Number(pulse.window_weeks)
-    applyPeriod(pulse, { syncFilter: WEEK_OPTIONS.includes(weeks) })
-    const page = document.body.dataset.page
-    if (page === 'dashboard') applyDashboard(pulse)
-    if (page === 'weekly-pulse') applyWeeklyPulse(pulse)
-    if (page === 'themes') applyThemesPage(pulse)
-    if (page === 'quotes') applyQuotesPage(pulse)
-    if (page === 'actions') applyActionsPage(pulse)
-
-    const banner = $('[data-bind="api-status"]')
-    if (banner) {
-      if (pulse.is_demo_fixture) {
-        banner.textContent =
-          'Demo pulse loaded instantly. Choose 2–12 weeks and run analysis for live data.'
-      } else if (WEEK_OPTIONS.includes(weeks)) {
-        banner.textContent = 'Live data from API'
-      } else {
-        banner.textContent = `Showing latest pulse (${weeks || '—'} wks). Choose 2–12 weeks to refresh.`
-      }
-      banner.classList.remove('hidden')
-    }
+    setLoadStatus(painted ? 'Refreshing live data…' : 'Loading pulse…')
+    const pulse = await fetchLatestPulse({ allowFallback: !painted })
+    applyPulseToPage(pulse)
     if (!loadInFlight) setLoadStatus('Ready')
     return pulse
   } catch (err) {
     const detail = String(err.message || '')
+    if (painted) {
+      applyPulseToPage(painted, {
+        bannerText:
+          'API unreachable right now — showing demo pulse. Click Refresh when the API is warm.',
+      })
+      if (!loadInFlight) setLoadStatus('Ready (demo)')
+      return painted
+    }
     const missingPulse =
       detail.includes('No pulse available') ||
       detail.includes('404') ||
       detail.toLowerCase().includes('not found')
-    const coldOrUnreachable =
-      !missingPulse &&
-      (detail.toLowerCase().includes('timed out') ||
-        detail.toLowerCase().includes('cold start') ||
-        detail.toLowerCase().includes('waking') ||
-        detail.toLowerCase().includes('failed to fetch') ||
-        detail.toLowerCase().includes('could not reach'))
     const banner = $('[data-bind="api-status"]')
     if (banner) {
       banner.textContent = missingPulse
-        ? 'No pulse yet — pick a week window and click Run analysis.'
-        : coldOrUnreachable
-          ? detail
-          : `Could not load pulse (${detail})`
+        ? 'No pulse yet — pick a week window and click Refresh.'
+        : `Could not load pulse (${detail})`
       banner.classList.remove('hidden')
     }
     showEmptyDashboard(
       missingPulse
         ? 'No pulse yet. Pick 2–12 weeks and run analysis (1–2 minutes).'
-        : coldOrUnreachable
-          ? detail
-          : 'Could not reach the pulse API.',
+        : detail || 'Could not reach the pulse API.',
     )
     if (autoStartIfMissing && missingPulse && !loadInFlight) {
       try {

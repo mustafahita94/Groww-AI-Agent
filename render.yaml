@@ -1,11 +1,17 @@
 # Render Blueprint — backend API for Groww Weekly Review Pulse
 # Dashboard: New → Blueprint → connect this repo
 # Docs: https://render.com/docs/blueprint-spec
+#
+# FOOLPROOF no-sleep: change `plan: free` → `plan: starter` on the web service
+# (always-on; billed). Free tier always spins down after ~15 min idle.
+# GitHub Actions (.github/workflows/render-keepalive.yml) pings /health every 10 min
+# as a free keep-alive while you stay on Free.
 
 services:
   - type: web
     name: groww-pulse-api
     runtime: python
+    # Upgrade to `starter` for guaranteed always-on (no cold starts).
     plan: free
     buildCommand: pip install -r requirements.txt && pip install -e .
     startCommand: PYTHONPATH=src uvicorn pulse.api:app --host 0.0.0.0 --port $PORT
@@ -34,17 +40,14 @@ services:
       - key: CORS_ORIGINS
         sync: false
 
-  # Keeps the free web service from sleeping (~15 min idle). Uses the public URL.
-  # After first deploy, set PULSE_API_BASE_URL on this cron to https://YOUR-SERVICE.onrender.com
+  # Secondary keep-alive (also covered by GitHub Actions).
   - type: cron
     name: groww-pulse-keepalive
     runtime: python
     plan: free
-    schedule: "*/12 * * * *"
+    schedule: "*/10 * * * *"
     buildCommand: "true"
-    startCommand: python -c "import os,urllib.request; u=os.environ['PULSE_API_BASE_URL'].rstrip('/')+'/health'; urllib.request.urlopen(u, timeout=50); print(u, 'ok')"
+    startCommand: python -c "import urllib.request; u='https://groww-ai-agent.onrender.com/health'; print(urllib.request.urlopen(u, timeout=50).read()[:200])"
     envVars:
       - key: PYTHON_VERSION
         value: "3.12.8"
-      - key: PULSE_API_BASE_URL
-        sync: false

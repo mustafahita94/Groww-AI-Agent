@@ -118,10 +118,9 @@ Implementation notes:
 **Free-tier behavior to expect:**
 
 - Service **spins down** after ~15 minutes of idle traffic; first request after idle can take 30–60+ seconds (cold start).
-- Health checks and dashboard loads may need a longer timeout on first hit.
-- The UI warms `/health` before loading pulse data and retries on timeout.
-- `render.yaml` includes an optional **keep-alive cron** (`groww-pulse-keepalive`) that pings `/health` every 12 minutes — set `PULSE_API_BASE_URL` on that cron after the first deploy.
-- For demos, hit `/health` once before showing the UI, or **upgrade to Starter** if cold starts are unacceptable.
+- **Dashboard never blocks on wake:** Vercel ships `/pulse-fallback.json` and paints instantly, then refreshes from the API in the background.
+- **Keep-alive (free):** GitHub Action `.github/workflows/render-keepalive.yml` pings `/health` every 10 minutes.
+- **Foolproof always-on:** In Render → Web Service → change instance type from **Free → Starter** (or set `plan: starter` in `render.yaml`). Starter does not spin down.
 
 ### 3.3 Render environment variables
 
