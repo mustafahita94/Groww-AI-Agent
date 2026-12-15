@@ -28,7 +28,7 @@ export async function fetchRun(id) {
 }
 
 export async function startRun(payload) {
-  const body = payload || { weeks: 10, publish_docs: true, send_email: true }
+  const body = payload || { weeks: 10, publish_docs: true, send_email: false }
   const response = await fetch(PULSE_CONFIG.runProxyPath, {
     method: 'POST',
     headers: {
@@ -39,6 +39,28 @@ export async function startRun(payload) {
   })
   if (!response.ok) {
     let message = `Run failed (${response.status})`
+    try {
+      const err = await response.json()
+      message = err.detail || err.error || message
+    } catch {
+      /* ignore */
+    }
+    throw new Error(typeof message === 'string' ? message : JSON.stringify(message))
+  }
+  return response.json()
+}
+
+export async function sendPulseEmail(payload = { dry_run: false }) {
+  const response = await fetch(PULSE_CONFIG.emailProxyPath, {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(payload),
+  })
+  if (!response.ok) {
+    let message = `Email failed (${response.status})`
     try {
       const err = await response.json()
       message = err.detail || err.error || message
@@ -72,6 +94,7 @@ window.PulseAPI = {
   fetchRuns,
   fetchRun,
   startRun,
+  sendPulseEmail,
   formatNumber,
   formatPct,
   formatRating,

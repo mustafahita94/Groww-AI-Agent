@@ -11,6 +11,9 @@ const apiBase = (
 export const PULSE_CONFIG = {
   apiBaseUrl: apiBase,
   runProxyPath: '/api/runs',
+  emailProxyPath: '/api/email',
+  weekStorageKey: 'pulse_week_window',
+  defaultWeeks: 10,
 }
 
 if (typeof window !== 'undefined') {

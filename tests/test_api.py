@@ -44,3 +44,17 @@ def test_runs_rejects_bad_key(client: TestClient) -> None:
 def test_pulse_latest_or_404(client: TestClient) -> None:
     response = client.get("/pulse/latest")
     assert response.status_code in {200, 404}
+
+
+def test_deliver_email_requires_api_key(client: TestClient) -> None:
+    response = client.post("/deliver/email", json={"dry_run": True})
+    assert response.status_code == 401
+
+
+def test_deliver_email_rejects_bad_key(client: TestClient) -> None:
+    response = client.post(
+        "/deliver/email",
+        json={"dry_run": True},
+        headers={"X-API-KEY": "wrong"},
+    )
+    assert response.status_code == 401

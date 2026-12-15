@@ -6,6 +6,9 @@
   "functions": {
     "api/runs.js": {
       "maxDuration": 30
+    },
+    "api/email.js": {
+      "maxDuration": 30
     }
   }
 }

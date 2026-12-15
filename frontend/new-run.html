@@ -235,12 +235,29 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       <header class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border-b border-light-outline-variant dark:border-dark-outline-variant px-gutter-md md:px-gutter-xl py-gutter-md flex flex-wrap items-center justify-between gap-gutter-md">
         <div class="flex flex-wrap items-center gap-gutter-sm">
           <span class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container dark:bg-dark-surface-container border border-light-outline-variant dark:border-dark-outline-variant font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface" data-design-text-token="mono-sm">com.nextbillion.groww · en_IN</span>
-          <span class="font-mono text-mono-md text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-md">2026-10-06 → 2026-12-15 (10 wks)</span>
+          <span data-bind="period" class="font-mono text-mono-md text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-md">Select a week window</span>
         </div>
-        <a href="./new-run.html" data-action="run-pulse" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg hover:bg-light-primary-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary transition-colors duration-state-change ease-state-change">
+        <div class="flex flex-wrap items-center justify-end gap-gutter-sm">
+        <div class="flex flex-wrap items-center gap-gutter-sm" data-slot="week-filter">
+          <label class="inline-flex items-center gap-gutter-xs font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+            <span>Week window</span>
+            <select data-bind="week-filter" class="rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low px-gutter-sm py-gutter-xs font-body text-body-md text-light-on-surface dark:text-dark-on-surface">
+              <option value="8">8 weeks</option>
+              <option value="9">9 weeks</option>
+              <option value="10" selected>10 weeks</option>
+              <option value="11">11 weeks</option>
+              <option value="12">12 weeks</option>
+            </select>
+          </label>
+          <button type="button" data-action="apply-week" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-sm rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container font-label text-label-md text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors">
+            Apply week
+          </button>
+        </div>
+        <a href="./new-run.html" data-action="run-pulse" data-weeks="10" data-publish="false" data-email="false" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg hover:bg-light-primary-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary transition-colors duration-state-change ease-state-change">
           <span class="material-symbols-outlined text-title-md" aria-hidden="true">play_arrow</span>
           <span data-design-text-token="label-lg">Run weekly pulse</span>
         </a>
+        </div>
       </header>
 
       <main class="flex-1 max-w-[1200px] w-full mx-auto px-gutter-md md:px-gutter-xl py-gutter-lg flex flex-col gap-gutter-lg">
@@ -325,20 +342,20 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       <footer class="border-t border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low px-gutter-md md:px-gutter-xl py-gutter-md">
         <div class="max-w-[1200px] mx-auto flex flex-wrap items-center justify-between gap-gutter-md">
           <div class="flex flex-wrap items-center gap-gutter-md">
-            <a href="./weekly-pulse.html" class="inline-flex items-center gap-gutter-xs font-label text-label-md text-light-primary dark:text-dark-primary hover:underline">
+            <a href="./weekly-pulse.html" data-bind="doc-link" class="inline-flex items-center gap-gutter-xs font-label text-label-md text-light-primary dark:text-dark-primary hover:underline">
               <span class="material-symbols-outlined text-body-lg" aria-hidden="true">description</span>
               <span data-design-text-token="label-md">Open Google Doc</span>
             </a>
-            <a href="./weekly-pulse.html" class="inline-flex items-center gap-gutter-xs font-label text-label-md text-light-primary dark:text-dark-primary hover:underline">
+            <button type="button" data-action="send-email" class="inline-flex items-center gap-gutter-xs font-label text-label-md text-light-primary dark:text-dark-primary hover:underline">
               <span class="material-symbols-outlined text-body-lg" aria-hidden="true">mail</span>
-              <span data-design-text-token="label-md">Open Gmail draft</span>
-            </a>
+              <span data-design-text-token="label-md">Send email</span>
+            </button>
             <a href="./weekly-pulse.html" class="inline-flex items-center gap-gutter-xs font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant hover:text-light-on-surface dark:hover:text-dark-on-surface">
               <span class="material-symbols-outlined text-body-lg" aria-hidden="true">download</span>
               <span data-design-text-token="label-md">Download local pulse</span>
             </a>
           </div>
-          <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm">Last synced: 2026-12-15 08:00 IST</span>
+          <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-sm"><span data-bind="last-synced">No live pulse yet</span></span>
         </div>
       </footer>
     </div>

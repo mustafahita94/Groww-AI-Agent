@@ -25,6 +25,18 @@ export default defineConfig(({ mode }) => {
             })
           },
         },
+        '/api/email': {
+          target: apiTarget,
+          changeOrigin: true,
+          rewrite: () => '/deliver/email',
+          configure: (proxy) => {
+            proxy.on('proxyReq', (proxyReq) => {
+              if (runApiKey) {
+                proxyReq.setHeader('X-API-KEY', runApiKey)
+              }
+            })
+          },
+        },
       },
     },
     build: {

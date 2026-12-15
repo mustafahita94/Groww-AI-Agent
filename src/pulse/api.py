@@ -13,8 +13,11 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-from pulse.config import MAX_WINDOW_WEEKS, MIN_WINDOW_WEEKS, PROJECT_ROOT
+from pulse.config import MAX_WINDOW_WEEKS, MIN_WINDOW_WEEKS, PROJECT_ROOT, load_config
 from pulse.env import load_dotenv
+from pulse.mcp.docs import create_mcp_client_from_settings
+from pulse.mcp.gmail import GmailDeliveryError, send_pulse_email
+from pulse.models import ActionIdea, PulsePayload, Quote, ThemeSummary
 from pulse.pipeline import run_pipeline
 from pulse import run_store
 
@@ -78,6 +81,70 @@ class RunRequest(BaseModel):
     gmail_dry_run: bool = False
     run_date: str | None = None
     export_path: str | None = None
+
+
+class EmailDeliverRequest(BaseModel):
+    dry_run: bool = False
+    recipient: str | None = None
+
+
+def _theme_from_row(row: dict[str, Any]) -> ThemeSummary:
+    return ThemeSummary(
+        theme_id=str(row.get("theme_id") or ""),
+        name=str(row.get("name") or ""),
+        mention_count=int(row.get("mention_count") or 0),
+        share=float(row.get("share") or 0.0),
+        average_rating=float(row.get("average_rating") or 0.0),
+        negative_review_count=int(row.get("negative_review_count") or 0),
+        rank=int(row.get("rank") or 0),
+        recent_week_count=int(row.get("recent_week_count") or 0),
+        score=float(row.get("score") or 0.0),
+    )
+
+
+def _pulse_from_latest(payload: dict[str, Any]) -> PulsePayload:
+    body = str(payload.get("body") or "").strip()
+    if not body:
+        body_path = OUTPUT_DIR / "weekly_pulse.md"
+        if body_path.exists():
+            body = body_path.read_text(encoding="utf-8").strip()
+    if not body:
+        raise HTTPException(status_code=404, detail="No pulse body available to email")
+
+    top_rows = payload.get("top_themes") or payload.get("themes") or []
+    quote_rows = payload.get("quotes") or []
+    action_rows = payload.get("actions") or []
+
+    return PulsePayload(
+        title=str(payload.get("title") or "Groww Weekly Review Pulse"),
+        period_start=payload.get("period_start") or "",
+        period_end=payload.get("period_end") or "",
+        review_count=int(payload.get("review_count") or 0),
+        average_rating=float(payload.get("average_rating") or 0.0),
+        top_themes=[_theme_from_row(row) for row in top_rows if isinstance(row, dict)],
+        quotes=[
+            Quote(
+                text=str(row.get("text") or ""),
+                rating=row.get("rating"),
+                theme_id=str(row.get("theme_id") or ""),
+                run_id=str(row.get("run_id") or ""),
+                source_field=str(row.get("source_field") or "text"),
+            )
+            for row in quote_rows
+            if isinstance(row, dict)
+        ],
+        actions=[
+            ActionIdea(
+                theme_id=str(row.get("theme_id") or ""),
+                theme_name=str(row.get("theme_name") or ""),
+                text=str(row.get("text") or ""),
+            )
+            for row in action_rows
+            if isinstance(row, dict)
+        ],
+        body=body,
+        word_count=int(payload.get("word_count") or len(body.split())),
+    )
 
 
 app = FastAPI(
@@ -255,3 +322,63 @@ def start_run(request: RunRequest) -> dict[str, Any]:
     )
     thread.start()
     return {"id": row["id"], "status": row["status"], "weeks": weeks}
+
+
+@app.post("/deliver/email", dependencies=[Depends(_require_api_key)])
+def deliver_email(request: EmailDeliverRequest) -> dict[str, Any]:
+    """Send the current pulse by email without re-running the full pipeline."""
+
+    payload = _read_json(OUTPUT_DIR / "pulse_latest.json")
+    if not isinstance(payload, dict):
+        raise HTTPException(
+            status_code=404,
+            detail="No pulse available yet. Run the weekly pulse first.",
+        )
+
+    pulse = _pulse_from_latest(payload)
+    try:
+        config = load_config(project_root=PROJECT_ROOT)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=500, detail=f"Failed to load settings: {exc}") from exc
+
+    recipient = (request.recipient or "").strip() or config.settings.draft_recipient
+    doc_link = (payload.get("doc_link") or "").strip() or None
+
+    try:
+        mcp = create_mcp_client_from_settings(
+            server_url=config.settings.mcp_server_url,
+            api_key=config.settings.mcp_api_key,
+        )
+        emailed = send_pulse_email(
+            pulse,
+            recipient=recipient,
+            title_prefix=config.settings.doc_title_prefix,
+            client=mcp,
+            doc_link=doc_link,
+            require_doc_link=False,
+            dry_run=request.dry_run,
+        )
+    except GmailDeliveryError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=502, detail=f"Email delivery failed: {exc}") from exc
+
+    # Persist message id onto the latest pulse artifact for the UI.
+    payload["email_message_id"] = emailed.message_id
+    payload["delivery_status"] = "email_sent_dry_run" if emailed.dry_run else "email_sent"
+    try:
+        (OUTPUT_DIR / "pulse_latest.json").write_text(
+            json.dumps(payload, indent=2, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
+    except OSError:
+        pass
+
+    return {
+        "ok": True,
+        "message_id": emailed.message_id,
+        "recipient": emailed.recipient,
+        "dry_run": emailed.dry_run,
+        "summary": emailed.summary,
+        "delivery_status": payload["delivery_status"],
+    }
