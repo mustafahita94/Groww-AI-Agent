@@ -12,12 +12,14 @@ from pulse.models import PulsePayload
 SECTION_HEADERS = ("Top themes", "What users said", "Next actions")
 
 FONT = "Arial"
-COLOR_TITLE = "#111827"
-COLOR_SECTION = "#0B57D0"
-COLOR_MUTED = "#6B7280"
+# Groww brand palette (aligned with the HTML email)
+COLOR_TITLE = "#171D19"
+COLOR_SECTION = "#006B47"
+COLOR_MUTED = "#6E7A71"
 COLOR_BODY = "#1F2937"
 COLOR_QUOTE = "#374151"
-COLOR_ACCENT = "#0B57D0"
+COLOR_ACCENT = "#006B47"
+COLOR_OWNER = "#456A56"
 
 THEME_METRICS_RE = re.compile(
     r"^(?P<count>\d+)\s+reviews?\s+\((?P<share>\d+(?:\.\d+)?)%\)\.\s*(?P<insight>.*)$",
@@ -72,7 +74,7 @@ OWNER_TEXT = {
     "bold": True,
     "font_family": FONT,
     "font_size_pt": 10,
-    "foreground_color": COLOR_ACCENT,
+    "foreground_color": COLOR_OWNER,
 }
 
 
@@ -324,16 +326,19 @@ def build_docs_report(
         blank_after=1,
     )
 
-    # One compact summary strip.
+    # Compact KPI strip (same fields the email meta table shows).
     summary_bits: list[str] = []
     if meta.get("period"):
-        summary_bits.append(meta["period"])
+        summary_bits.append(f"Period  {meta['period']}")
     if meta.get("reviews analyzed"):
-        summary_bits.append(f"{meta['reviews analyzed']} reviews")
+        summary_bits.append(f"Reviews  {meta['reviews analyzed']}")
     if meta.get("average rating"):
-        summary_bits.append(f"{meta['average rating']}★ avg")
+        rating = meta["average rating"]
+        if not str(rating).endswith("★"):
+            rating = f"{rating}★"
+        summary_bits.append(f"Avg rating  {rating}")
     if summary_bits:
-        builder.add_paragraph("  ·  ".join(summary_bits), text_style=MUTED_TEXT, blank_after=2)
+        builder.add_paragraph("   |   ".join(summary_bits), text_style=MUTED_TEXT, blank_after=2)
 
     def _section(label: str) -> None:
         builder.add_paragraph(
@@ -349,13 +354,15 @@ def build_docs_report(
         _section("Top themes")
         for index, item in enumerate(theme_items, start=1):
             name, rest = _split_theme_item(item)
-            builder.add_paragraph(f"{index}. {name}", text_style=BOLD_BODY, blank_after=1)
+            builder.add_paragraph(f"{index}.  {name}", text_style=BOLD_BODY, blank_after=0)
             if rest:
                 metrics, insight = _theme_metrics_and_insight(rest, name)
                 if metrics:
-                    builder.add_paragraph(metrics, text_style=MUTED_TEXT, blank_after=1)
+                    builder.add_paragraph(metrics, text_style=MUTED_TEXT, blank_after=0)
                 if insight:
                     builder.add_paragraph(insight, text_style=BASE_TEXT, blank_after=2)
+            else:
+                builder.add_paragraph("", text_style=MUTED_TEXT, blank_after=1)
 
     # Quotes
     quote_items = parsed["sections"].get("What users said") or []
@@ -363,9 +370,9 @@ def build_docs_report(
         _section("What users said")
         for item in quote_items:
             quote, rating = _parse_quote(item)
-            builder.add_paragraph(f"“{quote}”", text_style=QUOTE_TEXT, blank_after=1)
+            builder.add_paragraph(f"“{quote}”", text_style=QUOTE_TEXT, blank_after=0)
             if rating:
-                builder.add_paragraph(f"Rating {rating}", text_style=MUTED_TEXT, blank_after=2)
+                builder.add_paragraph(f"Rating  {rating}", text_style=MUTED_TEXT, blank_after=2)
             else:
                 builder.add_paragraph("", text_style=MUTED_TEXT, blank_after=1)
 
@@ -376,17 +383,19 @@ def build_docs_report(
         for index, item in enumerate(action_items, start=1):
             theme, owner, action = _parse_action(item)
             runs: list[tuple[str, dict[str, Any] | None]] = [
-                (f"{index}. ", BOLD_BODY),
+                (f"{index}.  ", BOLD_BODY),
             ]
             if owner:
-                runs.append((f"[{owner}] ", OWNER_TEXT))
+                runs.append((f"{owner.upper()}  ·  ", OWNER_TEXT))
             runs.append((action, BASE_TEXT))
-            builder.add_runs(runs, blank_after=1)
+            builder.add_runs(runs, blank_after=0)
             if theme:
-                builder.add_paragraph(f"Theme: {theme}", text_style=MUTED_TEXT, blank_after=2)
+                builder.add_paragraph(f"Theme  ·  {theme}", text_style=MUTED_TEXT, blank_after=2)
+            else:
+                builder.add_paragraph("", text_style=MUTED_TEXT, blank_after=1)
 
     # Final spacer so the next weekly append does not collide.
-    builder.add_paragraph("", text_style=MUTED_TEXT, blank_after=1)
+    builder.add_paragraph("", text_style=MUTED_TEXT, blank_after=2)
 
     text = builder.text()
     if not text.strip():

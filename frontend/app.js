@@ -1051,15 +1051,230 @@ function applyActionsPage(pulse) {
   }
 }
 
+function parsePulseMemoSections(body) {
+  const SECTION_HEADERS = ['Top themes', 'What users said', 'Next actions']
+  const metaKeys = ['Period:', 'Reviews analyzed:', 'Average rating:']
+  const sections = Object.fromEntries(SECTION_HEADERS.map((name) => [name, []]))
+  const meta = []
+  let title = ''
+  let current = null
+  for (const raw of String(body || '').split(/\r?\n/)) {
+    const line = raw.trim()
+    if (!line) continue
+    if (!title && (line === 'Groww Weekly Review Pulse' || line.startsWith('Groww Weekly Review Pulse'))) {
+      title = line
+      continue
+    }
+    if (metaKeys.some((key) => line.startsWith(key))) {
+      meta.push(line)
+      continue
+    }
+    if (SECTION_HEADERS.includes(line)) {
+      current = line
+      continue
+    }
+    if (current) sections[current].push(line)
+  }
+  return { title, meta, sections }
+}
+
+function splitThemeMemoItem(item) {
+  const text = String(item || '').replace(/^\d+\.\s+/, '').trim()
+  for (const sep of [' — ', ' - ']) {
+    if (text.includes(sep)) {
+      const [name, rest] = text.split(sep, 2)
+      return { name: name.trim(), rest: (rest || '').trim() }
+    }
+  }
+  return { name: text, rest: '' }
+}
+
+function themeMetricsAndInsight(rest) {
+  const match = String(rest || '').match(
+    /^(\d+)\s+reviews?\s+\((\d+(?:\.\d+)?)%\)\.\s*(.*)$/i,
+  )
+  if (match) {
+    return {
+      metrics: `${match[1]} reviews · ${match[2]}% of analyzed set`,
+      insight: match[3].trim(),
+    }
+  }
+  return { metrics: '', insight: String(rest || '').trim() }
+}
+
+function parseQuoteMemoItem(item) {
+  const text = String(item || '').replace(/^[-*]\s+/, '').trim()
+  const match = text.match(/^["“]?(.*?)["”]?\s*\((\d+)\s*stars?\)\s*$/i)
+  if (match) {
+    return { quote: match[1].trim().replace(/^["“]|["”]$/g, ''), rating: `${match[2]}★` }
+  }
+  return { quote: text.replace(/^["“]|["”]$/g, ''), rating: '' }
+}
+
+function parseActionMemoItem(item) {
+  let text = String(item || '').replace(/^\d+\.\s+/, '').trim()
+  let theme = ''
+  let remainder = text
+  for (const sep of [' — ', ' – ', ': ']) {
+    if (text.includes(sep)) {
+      const [left, right] = text.split(sep, 2)
+      if (left.length <= 80) {
+        theme = left.trim()
+        remainder = (right || '').trim()
+        break
+      }
+    }
+  }
+  const ownerMatch = remainder.match(
+    /^(Product|Growth|Support|Engineering|Design|Ops)\s*:\s*(.+)$/i,
+  )
+  if (ownerMatch) {
+    return { theme, owner: ownerMatch[1], action: ownerMatch[2].trim() }
+  }
+  return { theme, owner: '', action: remainder }
+}
+
+function renderWeeklyPulseMemo(pulse) {
+  const parsed = parsePulseMemoSections(pulse.body || '')
+  const periodLabel = formatPeriodLabel(pulse)
+  const title = pulse.title || parsed.title || 'Groww Weekly Review Pulse'
+
+  const metaRows = []
+  if (pulse.period_start || pulse.period_end || periodLabel) {
+    metaRows.push(['Period', periodLabel !== 'Choose a week window' ? periodLabel : `${pulse.period_start || '—'} → ${pulse.period_end || '—'}`])
+  }
+  if (pulse.review_count != null) {
+    metaRows.push(['Reviews analyzed', formatNumber(pulse.review_count)])
+  }
+  if (pulse.average_rating != null) {
+    metaRows.push(['Average rating', `${formatRating(pulse.average_rating)}★`])
+  }
+  if (!metaRows.length) {
+    for (const line of parsed.meta) {
+      const idx = line.indexOf(':')
+      if (idx > 0) metaRows.push([line.slice(0, idx).trim(), line.slice(idx + 1).trim()])
+    }
+  }
+
+  const themeItems =
+    (parsed.sections['Top themes'] || []).length > 0
+      ? parsed.sections['Top themes']
+      : (pulse.top_themes || pulse.themes || []).slice(0, 3).map((theme, index) => {
+          const count = formatNumber(theme.mention_count)
+          const share = formatPct(theme.share)
+          return `${index + 1}. ${theme.name} — ${count} reviews (${share}).`
+        })
+
+  const quoteItems =
+    (parsed.sections['What users said'] || []).length > 0
+      ? parsed.sections['What users said']
+      : (pulse.quotes || []).slice(0, 3).map((quote) => {
+          const stars = quote.rating != null ? `${Math.round(Number(quote.rating))} stars` : ''
+          return stars ? `“${quote.text}” (${stars})` : `“${quote.text}”`
+        })
+
+  const actionItems =
+    (parsed.sections['Next actions'] || []).length > 0
+      ? parsed.sections['Next actions']
+      : (pulse.actions || []).map((action, index) => {
+          const theme = action.theme_name || themeNameById(pulse, action.theme_id) || ''
+          const text = action.text || ''
+          return theme ? `${index + 1}. ${theme}: ${text}` : `${index + 1}. ${text}`
+        })
+
+  const metaHtml = metaRows.length
+    ? `<div class="grid gap-gutter-sm mb-gutter-lg rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low border border-light-outline-variant dark:border-dark-outline-variant overflow-hidden">
+        ${metaRows
+          .map(
+            ([label, value]) => `
+          <div class="flex items-center justify-between gap-gutter-md px-gutter-md py-gutter-sm border-b border-light-outline-variant/60 dark:border-dark-outline-variant/60 last:border-b-0">
+            <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">${escapeHtml(label)}</span>
+            <span class="font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums text-right">${escapeHtml(value)}</span>
+          </div>`,
+          )
+          .join('')}
+      </div>`
+    : ''
+
+  const themeHtml = themeItems.length
+    ? `<section class="mb-gutter-lg">
+        <h2 class="font-headline text-headline-sm text-light-primary dark:text-dark-primary border-b-2 border-light-secondary-container dark:border-dark-secondary-container pb-gutter-sm mb-gutter-md">Top themes</h2>
+        <div class="flex flex-col gap-gutter-md">
+          ${themeItems
+            .map((item, index) => {
+              const { name, rest } = splitThemeMemoItem(item)
+              const { metrics, insight } = themeMetricsAndInsight(rest)
+              return `<article class="rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest p-gutter-md">
+                <div class="flex items-start gap-gutter-sm mb-gutter-xs">
+                  <span class="inline-flex items-center justify-center w-6 h-6 rounded-full bg-light-secondary-container dark:bg-dark-secondary-container text-light-on-secondary-container dark:text-dark-on-secondary-container font-mono text-mono-sm tabular-nums">${index + 1}</span>
+                  <h3 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">${escapeHtml(name)}</h3>
+                </div>
+                ${metrics ? `<p class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant mb-gutter-xs">${escapeHtml(metrics)}</p>` : ''}
+                ${insight ? `<p class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface text-pretty">${escapeHtml(insight)}</p>` : ''}
+              </article>`
+            })
+            .join('')}
+        </div>
+      </section>`
+    : ''
+
+  const quotesHtml = quoteItems.length
+    ? `<section class="mb-gutter-lg">
+        <h2 class="font-headline text-headline-sm text-light-primary dark:text-dark-primary border-b-2 border-light-secondary-container dark:border-dark-secondary-container pb-gutter-sm mb-gutter-md">What users said</h2>
+        <div class="flex flex-col gap-gutter-md">
+          ${quoteItems
+            .map((item) => {
+              const { quote, rating } = parseQuoteMemoItem(item)
+              return `<blockquote class="rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low p-gutter-md">
+                <p class="font-body text-body-md italic text-light-on-surface dark:text-dark-on-surface text-pretty">“${escapeHtml(quote)}”</p>
+                ${rating ? `<p class="mt-gutter-sm font-label text-label-sm text-light-error dark:text-dark-error">Rating ${escapeHtml(rating)}</p>` : ''}
+              </blockquote>`
+            })
+            .join('')}
+        </div>
+      </section>`
+    : ''
+
+  const actionsHtml = actionItems.length
+    ? `<section class="mb-gutter-md">
+        <h2 class="font-headline text-headline-sm text-light-primary dark:text-dark-primary border-b-2 border-light-secondary-container dark:border-dark-secondary-container pb-gutter-sm mb-gutter-md">Next actions</h2>
+        <div class="flex flex-col gap-gutter-md">
+          ${actionItems
+            .map((item) => {
+              const { theme, owner, action } = parseActionMemoItem(item)
+              return `<article class="rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest p-gutter-md">
+                ${owner ? `<span class="inline-flex items-center px-gutter-sm py-0.5 rounded-full bg-light-secondary-container dark:bg-dark-secondary-container text-light-on-secondary-container dark:text-dark-on-secondary-container font-label text-label-sm mb-gutter-sm">${escapeHtml(owner)}</span>` : ''}
+                <p class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface text-pretty">${escapeHtml(action)}</p>
+                ${theme ? `<p class="mt-gutter-sm font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Theme · ${escapeHtml(theme)}</p>` : ''}
+              </article>`
+            })
+            .join('')}
+        </div>
+      </section>`
+    : ''
+
+  if (!metaHtml && !themeHtml && !quotesHtml && !actionsHtml) {
+    return `<p class="font-body text-body-md text-light-on-surface-variant">No pulse memo for this date range yet.</p>`
+  }
+
+  return `
+    <header class="rounded-md overflow-hidden border border-light-outline-variant dark:border-dark-outline-variant mb-gutter-lg">
+      <div class="bg-light-primary dark:bg-dark-primary-container px-gutter-md py-gutter-md">
+        <p class="font-label text-label-sm uppercase tracking-wide text-light-inverse-primary dark:text-dark-primary mb-gutter-xs">Groww · Weekly Review Pulse</p>
+        <h1 class="font-headline text-headline-md text-light-on-primary dark:text-dark-on-primary-container">${escapeHtml(title)}</h1>
+      </div>
+    </header>
+    ${metaHtml}
+    ${themeHtml}
+    ${quotesHtml}
+    ${actionsHtml}`
+}
+
 function applyWeeklyPulse(pulse) {
   setText('[data-bind="word-count"]', `${pulse.word_count || 0} / 250 words`)
   const article = $('main article')
   if (!article) return
-  if (pulse.body) {
-    article.innerHTML = `<pre class="whitespace-pre-wrap font-body text-body-md text-light-on-surface dark:text-dark-on-surface">${escapeHtml(pulse.body)}</pre>`
-  } else {
-    article.innerHTML = `<p class="font-body text-body-md text-light-on-surface-variant">No pulse memo for this date range yet.</p>`
-  }
+  article.innerHTML = renderWeeklyPulseMemo(pulse)
 }
 
 function applyPulseToPage(pulse, { bannerText, syncFilter } = {}) {

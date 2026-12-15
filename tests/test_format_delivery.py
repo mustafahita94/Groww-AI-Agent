@@ -77,8 +77,8 @@ def test_docs_report_is_professional() -> None:
     assert "What users said" in text
     assert "Next actions" in text
     assert "4 reviews · 40% of analyzed set" in text
-    assert "[Product]" in text
-    assert "Rating 1★" in text
+    assert "PRODUCT" in text
+    assert "Rating  1★" in text or "Rating 1★" in text
     assert "────────────────────────────────────────" not in text
     assert "End of weekly pulse" not in text
     assert "confidential" not in text.lower()
@@ -87,7 +87,7 @@ def test_docs_report_is_professional() -> None:
     assert any(item.get("text_style", {}).get("bold") for item in formatting)
     assert any(item.get("text_style", {}).get("italic") for item in formatting)
     assert any(
-        item.get("text_style", {}).get("foreground_color") == "#0B57D0"
+        item.get("text_style", {}).get("foreground_color") == "#006B47"
         for item in formatting
     )
     assert any(

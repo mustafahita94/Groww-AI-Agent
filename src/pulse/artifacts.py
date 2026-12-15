@@ -189,6 +189,18 @@ def build_pulse_latest(
             row["theme_name"] = name_by_id.get(str(action.theme_id or ""), "")
         actions_payload.append(row)
 
+    body_html = ""
+    try:
+        from pulse.format_delivery import build_email_html
+
+        body_html = build_email_html(
+            pulse,
+            doc_link=doc_link,
+            title_prefix=str(pulse.title or "Groww Weekly Review Pulse"),
+        )
+    except Exception:  # noqa: BLE001 - memo HTML is best-effort for the dashboard
+        body_html = ""
+
     return {
         "title": pulse.title,
         "period_start": pulse.period_start.isoformat()
@@ -207,6 +219,7 @@ def build_pulse_latest(
         "quotes": quotes_payload,
         "actions": actions_payload,
         "body": pulse.body,
+        "body_html": body_html,
         "word_count": pulse.word_count,
         "delivery_status": delivery_status,
         "doc_id": doc_id,
