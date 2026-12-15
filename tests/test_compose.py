@@ -68,31 +68,6 @@ class StubGroq:
                 )
             return json.dumps({"insights": insights, "actions": actions})
 
-        if "body" in user.get("response_schema", {}):
-            quotes = user["quotes"]
-            themes = user["top_themes"]
-            actions = user["actions"]
-            facts = user["fixed_facts"]
-            lines = [
-                "Groww Weekly Review Pulse",
-                f"Period: {facts['period_start']} to {facts['period_end']}",
-                f"Reviews analyzed: {facts['review_count']}",
-                f"Average rating: {facts['average_rating']}",
-                "",
-                "Top themes",
-            ]
-            for index, theme in enumerate(themes, start=1):
-                lines.append(
-                    f"{index}. {theme['name']} — {theme['mention_count']} reviews. {theme['insight']}"
-                )
-            lines.extend(["", "What users said"])
-            for quote in quotes:
-                lines.append(f'- "{quote["text"]}" ({quote["rating"]} stars)')
-            lines.extend(["", "Next actions"])
-            for index, action in enumerate(actions, start=1):
-                lines.append(f"{index}. {action['theme_name']}: {action['text']}")
-            return json.dumps({"body": "\n".join(lines) + "\n"})
-
         raise AssertionError(f"Unexpected stub payload keys: {sorted(user)}")
 
 

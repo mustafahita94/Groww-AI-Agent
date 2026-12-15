@@ -17,7 +17,7 @@ from pulse.config import (
     MAX_WORDS_LIMIT,
     MIN_WINDOW_WEEKS,
 )
-from pulse.llm.groq import GroqClient, GroqError
+from pulse.llm.groq import VALIDATE_MAX_TOKENS, GroqClient, GroqError
 from pulse.models import PulsePayload, ThemeSummary, ThemedReview
 from pulse.quotes import verify_quote_against_reviews
 from pulse.sanitize import (
@@ -44,7 +44,7 @@ class SupportsChat(Protocol):
         messages: list[dict[str, str]],
         *,
         temperature: float = 0.2,
-        max_tokens: int = 900,
+        max_tokens: int = VALIDATE_MAX_TOKENS,
     ) -> str: ...
 
 
@@ -273,50 +273,39 @@ def validate_with_groq(
     """Ask Groq to semantically review the generated report after local checks pass."""
 
     facts = {
-        "top_themes": [
-            {
-                "theme_id": theme.theme_id,
-                "name": theme.name,
-                "mention_count": theme.mention_count,
-            }
+        "themes": [
+            {"id": theme.theme_id, "name": theme.name, "n": theme.mention_count}
             for theme in top_themes
         ],
         "quotes": [quote.text for quote in pulse.quotes],
         "actions": [
-            {"theme_id": action.theme_id, "text": action.text} for action in pulse.actions
+            {"id": action.theme_id, "text": action.text} for action in pulse.actions
         ],
         "report": pulse.body,
     }
     messages = [
         {
             "role": "system",
-            "content": (
-                "You validate a Groww weekly review pulse. Use only the provided "
-                "fixed facts. Return JSON only."
-            ),
+            "content": "Validate Groww pulse vs fixed facts only. JSON only.",
         },
         {
             "role": "user",
             "content": json.dumps(
                 {
-                    "instruction": (
-                        "Confirm all of the following: the report matches the provided "
-                        "top 3 themes, quotes were not rewritten, actions are concrete "
-                        "and tied to those themes, tone is scannable, and no reviewer "
-                        "identity appears."
+                    "check": (
+                        "Themes match, quotes verbatim, actions concrete/tied, "
+                        "scannable tone, no identity."
                     ),
-                    "fixed_facts": facts,
-                    "response_schema": {
-                        "passed": "boolean",
-                        "failures": ["string reasons if failed"],
-                    },
-                }
+                    "facts": facts,
+                    "schema": {"passed": "bool", "failures": ["string"]},
+                },
+                separators=(",", ":"),
             ),
         },
     ]
 
     try:
-        raw = client.chat(messages, temperature=0.0, max_tokens=400)
+        raw = client.chat(messages, temperature=0.0, max_tokens=VALIDATE_MAX_TOKENS)
         payload = _extract_json(raw)
     except (GroqError, ValueError, json.JSONDecodeError, TypeError):
         return ValidationResult(

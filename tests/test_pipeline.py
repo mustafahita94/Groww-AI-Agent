@@ -55,32 +55,10 @@ class StubGroq:
                 )
             return json.dumps({"insights": insights, "actions": actions})
 
-        if "fixed_facts" in user:
+        if "facts" in user or "fixed_facts" in user or "check" in user:
             if self.validation_passed:
                 return json.dumps({"passed": True, "failures": []})
             return json.dumps({"passed": False, "failures": ["Stubbed Groq validation failure"]})
-
-        if "body" in user.get("response_schema", {}):
-            facts = user["fixed_facts"]
-            lines = [
-                "Groww Weekly Review Pulse",
-                f"Period: {facts['period_start']} to {facts['period_end']}",
-                f"Reviews analyzed: {facts['review_count']}",
-                f"Average rating: {facts['average_rating']}",
-                "",
-                "Top themes",
-            ]
-            for index, theme in enumerate(user["top_themes"], start=1):
-                lines.append(
-                    f"{index}. {theme['name']} — {theme['mention_count']} reviews. {theme['insight']}"
-                )
-            lines.extend(["", "What users said"])
-            for quote in user["quotes"]:
-                lines.append(f'- "{quote["text"]}" ({quote["rating"]} stars)')
-            lines.extend(["", "Next actions"])
-            for index, action in enumerate(user["actions"], start=1):
-                lines.append(f"{index}. {action['theme_name']}: {action['text']}")
-            return json.dumps({"body": "\n".join(lines) + "\n"})
 
         raise AssertionError(f"Unexpected stub payload: {sorted(user)}")
 

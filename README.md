@@ -29,7 +29,7 @@ Copy `.env.example` to `.env` and set:
 | Variable | Required for | Notes |
 | --- | --- | --- |
 | `GROQ_API_KEY` | Report + LLM validation | Required from Phase 4 onward |
-| `GROQ_MODEL` | Optional | Default `openai/gpt-oss-120b` |
+| `GROQ_MODEL` | Optional | Default `openai/gpt-oss-120b` (30 RPM / 1K RPD / 8K TPM / 200K TPD) |
 | `GROQ_BASE_URL` | Optional | Default Groq OpenAI-compatible URL |
 | `MCP_SERVER_URL` | Docs/Gmail | Default `https://mcp-server-git-main-mustafahita94.vercel.app/mcp` |
 | `MCP_API_KEY` | Docs/Gmail | Bearer token for the hosted MCP server |

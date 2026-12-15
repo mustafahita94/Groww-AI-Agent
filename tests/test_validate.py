@@ -60,7 +60,7 @@ class StubGroq:
                     }
                 )
             return json.dumps({"insights": insights, "actions": actions})
-        if "fixed_facts" in user or "report" in json.dumps(user):
+        if "facts" in user or "fixed_facts" in user or "report" in json.dumps(user):
             return json.dumps({"passed": self.passed, "failures": self.failures})
         raise AssertionError("Unexpected stub payload")
 

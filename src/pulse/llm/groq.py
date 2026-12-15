@@ -15,6 +15,14 @@ from pulse.env import load_dotenv
 DEFAULT_MODEL = "openai/gpt-oss-120b"
 DEFAULT_BASE_URL = "https://api.groq.com/openai/v1"
 DEFAULT_TIMEOUT_SECONDS = 60
+DEFAULT_REASONING_EFFORT = "low"
+
+# Free-tier style ceilings for openai/gpt-oss-120b (document only; enforce via budgets).
+# RPM 30 | RPD 1K | TPM 8K | TPD 200K
+# A successful pipeline uses 2 chat calls (insights + validate). Target ~2–3K tokens/run.
+INSIGHTS_MAX_TOKENS = 550
+VALIDATE_MAX_TOKENS = 280
+DEFAULT_MAX_TOKENS = INSIGHTS_MAX_TOKENS
 
 
 class GroqError(RuntimeError):
@@ -81,12 +89,13 @@ class GroqClient:
         messages: list[dict[str, str]],
         *,
         temperature: float = 0.2,
-        max_tokens: int = 900,
-        reasoning_effort: str = "low",
+        max_tokens: int = DEFAULT_MAX_TOKENS,
+        reasoning_effort: str = DEFAULT_REASONING_EFFORT,
     ) -> str:
         """Call Groq chat completions and return the assistant text.
 
         Logs only counts and failure reasons — never full raw review exports.
+        Keep max_tokens tight: gpt-oss reasoning shares the same budget.
         """
 
         if not messages:
@@ -96,7 +105,7 @@ class GroqClient:
             "model": self.model,
             "messages": messages,
             "temperature": temperature,
-            # gpt-oss reasoning tokens count against max_tokens; keep headroom.
+            # gpt-oss reasoning tokens count against max_tokens; budgets stay lean.
             "max_tokens": max_tokens,
             "reasoning_effort": reasoning_effort,
         }

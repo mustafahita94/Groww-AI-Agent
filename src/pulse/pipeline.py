@@ -18,7 +18,7 @@ from pulse.config import (
     load_config,
 )
 from pulse.ingest import IngestError, load_reviews
-from pulse.llm.groq import GroqClient, GroqError
+from pulse.llm.groq import INSIGHTS_MAX_TOKENS, GroqClient, GroqError
 from pulse.mcp.client import McpError, SupportsMcp
 from pulse.mcp.docs import (
     DocsDeliveryError,
@@ -46,7 +46,7 @@ class SupportsChat(Protocol):
         messages: list[dict[str, str]],
         *,
         temperature: float = 0.2,
-        max_tokens: int = 900,
+        max_tokens: int = INSIGHTS_MAX_TOKENS,
     ) -> str: ...
 
 

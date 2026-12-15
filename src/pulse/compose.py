@@ -2,17 +2,16 @@
 
 from __future__ import annotations
 
-import json
 import re
 from datetime import date
 from typing import Protocol
 
 from pulse.actions import ActionError, generate_insights_and_actions
 from pulse.config import ThemeConfig
+from pulse.llm.groq import INSIGHTS_MAX_TOKENS
 from pulse.models import ActionIdea, PulsePayload, Quote, ThemeSummary, ThemedReview
 
 WHITESPACE_RE = re.compile(r"\s+")
-JSON_OBJECT_RE = re.compile(r"\{.*\}", re.DOTALL)
 
 PULSE_TITLE = "Groww Weekly Review Pulse"
 
@@ -23,7 +22,7 @@ class SupportsChat(Protocol):
         messages: list[dict[str, str]],
         *,
         temperature: float = 0.2,
-        max_tokens: int = 900,
+        max_tokens: int = INSIGHTS_MAX_TOKENS,
     ) -> str: ...
 
 
@@ -153,115 +152,6 @@ def _trim_for_limit(
     return body, trimmed_insights, trimmed_actions
 
 
-def _parse_report_json(text: str) -> dict[str, object]:
-    try:
-        parsed = json.loads(text)
-        if isinstance(parsed, dict):
-            return parsed
-    except json.JSONDecodeError:
-        pass
-    match = JSON_OBJECT_RE.search(text)
-    if not match:
-        raise ComposeError("Groq returned unusable report output")
-    try:
-        parsed = json.loads(match.group(0))
-    except json.JSONDecodeError as exc:
-        raise ComposeError("Groq returned unusable report output") from exc
-    if not isinstance(parsed, dict):
-        raise ComposeError("Groq returned unusable report output")
-    return parsed
-
-
-def _request_full_report(
-    client: SupportsChat,
-    *,
-    period_start: date | str,
-    period_end: date | str,
-    review_count: int,
-    average_rating: float,
-    top_themes: list[ThemeSummary] | tuple[ThemeSummary, ...],
-    quotes: list[Quote] | tuple[Quote, ...],
-    insights: dict[str, str],
-    actions: list[ActionIdea],
-    max_words: int,
-    shorten: bool = False,
-) -> str:
-    fixed_quotes = [
-        {"text": quote.text, "rating": quote.rating, "theme_id": quote.theme_id}
-        for quote in quotes
-    ]
-    theme_rows = [
-        {
-            "theme_id": theme.theme_id,
-            "name": theme.name,
-            "mention_count": theme.mention_count,
-            "share": round(theme.share, 4),
-            "insight": insights[theme.theme_id],
-        }
-        for theme in top_themes
-    ]
-    action_rows = [
-        {"theme_id": action.theme_id, "theme_name": action.theme_name, "text": action.text}
-        for action in actions
-    ]
-
-    instruction = (
-        "Write the full Groww Weekly Review Pulse body using only the fixed facts. "
-        "Keep quotes exactly as provided. Do not rewrite quote text. "
-        f"Stay at or under {max_words} words."
-    )
-    if shorten:
-        instruction = (
-            "The previous draft was too long. Rewrite a shorter version under "
-            f"{max_words} words. Keep the same section order and keep every quote "
-            "verbatim. Shorten only insights and actions."
-        )
-
-    user = {
-        "instruction": instruction,
-        "required_title": PULSE_TITLE,
-        "fixed_facts": {
-            "period_start": _format_period(period_start),
-            "period_end": _format_period(period_end),
-            "review_count": review_count,
-            "average_rating": round(average_rating, 2),
-        },
-        "top_themes": theme_rows,
-        "quotes": fixed_quotes,
-        "actions": action_rows,
-        "layout": [
-            "Groww Weekly Review Pulse",
-            "Period: <start> to <end>",
-            "Reviews analyzed: <n>",
-            "Average rating: <x.x>",
-            "Top themes",
-            "What users said",
-            "Next actions",
-        ],
-        "response_schema": {"body": "full report text"},
-    }
-
-    raw = client.chat(
-        [
-            {
-                "role": "system",
-                "content": (
-                    "You generate a scannable weekly product pulse. Use fixed facts "
-                    "exactly. Never invent quotes or reviewer identity. Return JSON only."
-                ),
-            },
-            {"role": "user", "content": json.dumps(user)},
-        ],
-        temperature=0.2,
-        max_tokens=900,
-    )
-    payload = _parse_report_json(raw)
-    body = payload.get("body")
-    if not isinstance(body, str) or not body.strip():
-        raise ComposeError("Groq returned unusable report output")
-    return body.strip() + ("\n" if not body.endswith("\n") else "")
-
-
 def _quotes_present_verbatim(body: str, quotes: list[Quote] | tuple[Quote, ...]) -> bool:
     return all(quote.text in body for quote in quotes)
 
@@ -327,53 +217,19 @@ def compose_pulse(
     )
 
     if word_count(body) > max_words:
-        # Ask Groq for a shorter full report, then fall back to local trimming.
-        try:
-            llm_body = _request_full_report(
-                client,
-                period_start=period_start,
-                period_end=period_end,
-                review_count=analyzed_count,
-                average_rating=avg,
-                top_themes=top_themes,
-                quotes=quotes,
-                insights=insights,
-                actions=actions,
-                max_words=max_words,
-                shorten=True,
-            )
-            if (
-                _quotes_present_verbatim(llm_body, quotes)
-                and PULSE_TITLE in llm_body
-                and word_count(llm_body) <= max_words
-            ):
-                body = llm_body
-            else:
-                body, insights, actions = _trim_for_limit(
-                    body,
-                    insights,
-                    actions,
-                    max_words=max_words,
-                    period_start=period_start,
-                    period_end=period_end,
-                    review_count=analyzed_count,
-                    average_rating=avg,
-                    top_themes=top_themes,
-                    quotes=quotes,
-                )
-        except ComposeError:
-            body, insights, actions = _trim_for_limit(
-                body,
-                insights,
-                actions,
-                max_words=max_words,
-                period_start=period_start,
-                period_end=period_end,
-                review_count=analyzed_count,
-                average_rating=avg,
-                top_themes=top_themes,
-                quotes=quotes,
-            )
+        # Local trim only — avoids a third Groq call under TPM/TPD limits.
+        body, insights, actions = _trim_for_limit(
+            body,
+            insights,
+            actions,
+            max_words=max_words,
+            period_start=period_start,
+            period_end=period_end,
+            review_count=analyzed_count,
+            average_rating=avg,
+            top_themes=top_themes,
+            quotes=quotes,
+        )
 
     if word_count(body) > max_words:
         raise ComposeError(

@@ -7,6 +7,7 @@ import re
 from typing import Protocol
 
 from pulse.config import ThemeConfig
+from pulse.llm.groq import INSIGHTS_MAX_TOKENS
 from pulse.models import ActionIdea, ThemeSummary, ThemedReview
 
 JSON_OBJECT_RE = re.compile(r"\{.*\}", re.DOTALL)
@@ -18,7 +19,7 @@ class SupportsChat(Protocol):
         messages: list[dict[str, str]],
         *,
         temperature: float = 0.2,
-        max_tokens: int = 900,
+        max_tokens: int = INSIGHTS_MAX_TOKENS,
     ) -> str: ...
 
 
@@ -29,7 +30,7 @@ class ActionError(ValueError):
 def _recurring_phrases(
     theme: ThemeConfig,
     reviews: list[ThemedReview],
-    limit: int = 5,
+    limit: int = 3,
 ) -> list[str]:
     blob = " ".join(f"{review.title} {review.text}" for review in reviews).lower()
     hits: list[tuple[int, str]] = []
@@ -120,38 +121,29 @@ def generate_insights_and_actions(
     theme_ids = [item["theme_id"] for item in evidence]
 
     system = (
-        "You write concise product insights and concrete next actions for Groww "
-        "weekly review pulses. Use only the provided theme metrics and recurring "
-        "phrases. Never invent reviewer quotes, names, emails, or device ids. "
-        "Return JSON only."
+        "Write concise Groww pulse insights/actions from the given metrics only. "
+        "No invented quotes or identity. JSON only."
     )
     user = {
         "instruction": (
-            "For each top theme, write one short insight (one sentence) and one "
-            "concrete action for Product, Growth, Support, or Leadership. "
-            "Ground each action in mention_count, negative_review_count, "
-            "recent_week_count, and recurring_phrases."
+            "One short insight and one concrete action per theme "
+            "(Product/Growth/Support/Leadership). Ground actions in counts + phrases."
         ),
         "themes": evidence,
-        "response_schema": {
+        "schema": {
             "insights": [{"theme_id": "string", "insight": "string"}],
             "actions": [{"theme_id": "string", "text": "string"}],
         },
-        "rules": [
-            f"Return exactly {len(theme_ids)} insights, one per theme_id in order.",
-            f"Return exactly {action_count} actions, one per theme_id in order.",
-            "Each action must name a concrete next step.",
-            "Do not include reviewer identity.",
-        ],
+        "n": {"insights": len(theme_ids), "actions": action_count},
     }
 
     raw = client.chat(
         [
             {"role": "system", "content": system},
-            {"role": "user", "content": json.dumps(user)},
+            {"role": "user", "content": json.dumps(user, separators=(",", ":"))},
         ],
         temperature=0.2,
-        max_tokens=700,
+        max_tokens=INSIGHTS_MAX_TOKENS,
     )
     payload = _extract_json(raw)
 
