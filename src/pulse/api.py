@@ -8,7 +8,7 @@ import os
 import shutil
 import threading
 from contextlib import asynccontextmanager
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -23,6 +23,7 @@ from pulse.mcp.docs import create_mcp_client_from_settings
 from pulse.mcp.gmail import GmailDeliveryError, send_pulse_email
 from pulse.models import ActionIdea, PulsePayload, Quote, ThemeSummary
 from pulse.pipeline import run_pipeline
+from pulse.pulse_cache import load_pulse, save_pulse
 from pulse import run_store
 
 load_dotenv(PROJECT_ROOT / ".env")
@@ -93,6 +94,8 @@ class RunRequest(BaseModel):
     gmail_dry_run: bool = False
     run_date: str | None = None
     export_path: str | None = None
+    # UI week chips: skip Groq so theme switches finish in seconds.
+    fast: bool = False
 
 
 class EmailDeliverRequest(BaseModel):
@@ -163,13 +166,37 @@ def _seed_demo_pulse_if_missing() -> bool:
     """Copy committed demo pulse into output/ so dashboard loads without a full run."""
     target = OUTPUT_DIR / "pulse_latest.json"
     if target.exists():
+        _seed_window_cache_from_latest()
         return False
     if not DEMO_PULSE_FIXTURE.exists():
         return False
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     shutil.copy2(DEMO_PULSE_FIXTURE, target)
     logger.info("Seeded demo pulse fixture to %s", target)
+    _seed_window_cache_from_latest()
     return True
+
+
+def _seed_window_cache_from_latest() -> None:
+    """Ensure the current pulse_latest also lives under pulses/{N}w.json."""
+
+    payload = _read_json(OUTPUT_DIR / "pulse_latest.json")
+    if not isinstance(payload, dict):
+        return
+    weeks = payload.get("window_weeks")
+    try:
+        weeks_int = int(weeks)
+    except (TypeError, ValueError):
+        return
+    if weeks_int < 1:
+        return
+    existing = load_pulse(OUTPUT_DIR, weeks_int)
+    if existing is not None:
+        return
+    try:
+        save_pulse(OUTPUT_DIR, weeks_int, payload)
+    except OSError:
+        logger.exception("Failed to seed pulse cache for %sw", weeks_int)
 
 
 @asynccontextmanager
@@ -211,15 +238,36 @@ def health() -> dict[str, Any]:
 
 
 @app.get("/pulse/latest")
-def pulse_latest() -> dict[str, Any]:
+def pulse_latest(
+    weeks: int | None = Query(default=None, ge=1, le=MAX_WINDOW_WEEKS),
+    period_start: str | None = Query(default=None),
+    period_end: str | None = Query(default=None),
+) -> dict[str, Any]:
+    # Prefer a per-window cache when the UI asks for a specific chip (2w/4w/…).
+    if weeks is not None:
+        cached = load_pulse(
+            OUTPUT_DIR,
+            weeks,
+            period_start=period_start,
+            period_end=period_end,
+        )
+        if isinstance(cached, dict):
+            return cached
+
     payload = _read_json(OUTPUT_DIR / "pulse_latest.json")
     if isinstance(payload, dict):
-        return payload
+        if weeks is None or int(payload.get("window_weeks") or 0) == int(weeks):
+            return payload
+        raise HTTPException(
+            status_code=404,
+            detail=f"No cached pulse for {weeks}-week window yet. Trigger POST /runs.",
+        )
 
     if _seed_demo_pulse_if_missing():
         payload = _read_json(OUTPUT_DIR / "pulse_latest.json")
         if isinstance(payload, dict):
-            return payload
+            if weeks is None or int(payload.get("window_weeks") or 0) == int(weeks):
+                return payload
 
     # Fallback: assemble from existing local artifacts (pre-API runs).
     summary = _read_json(OUTPUT_DIR / "run_summary.json")
@@ -234,8 +282,7 @@ def pulse_latest() -> dict[str, Any]:
     top_ids = set(summary.get("top_theme_ids") or [])
     top_themes = [row for row in theme_rows if row.get("theme_id") in top_ids] or theme_rows[:3]
     negative = sum(int(row.get("negative_review_count") or 0) for row in theme_rows)
-
-    return {
+    assembled = {
         "title": summary.get("pulse_title") or "Groww Weekly Review Pulse",
         "period_start": summary.get("period_start"),
         "period_end": summary.get("period_end"),
@@ -254,6 +301,12 @@ def pulse_latest() -> dict[str, Any]:
         "doc_link": summary.get("doc_link"),
         "email_message_id": summary.get("email_message_id"),
     }
+    if weeks is not None and int(assembled.get("window_weeks") or 0) != int(weeks):
+        raise HTTPException(
+            status_code=404,
+            detail=f"No cached pulse for {weeks}-week window yet. Trigger POST /runs.",
+        )
+    return assembled
 
 
 @app.get("/themes")
@@ -293,6 +346,67 @@ def _parse_run_date(value: str | None) -> date | None:
     return _parse_iso_date(value, "run_date")
 
 
+def _parse_run_timestamp(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    try:
+        return datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+
+
+def _find_active_run(
+    *,
+    weeks: int,
+    period_start: str | None,
+    period_end: str | None,
+) -> dict[str, Any] | None:
+    """Reuse a live in-flight analysis for the same window.
+
+    Stale ``queued`` rows (common after aborted tests / crashed workers) are
+    marked failed so chip switches are not stuck forever.
+    """
+
+    now = datetime.now(timezone.utc)
+    for row in run_store.list_runs(limit=20):
+        status = row.get("status")
+        if status not in {"queued", "running"}:
+            continue
+        if int(row.get("weeks") or 0) != int(weeks):
+            continue
+        if (row.get("period_start") or None) != (period_start or None):
+            continue
+        if (row.get("period_end") or None) != (period_end or None):
+            continue
+
+        created = _parse_run_timestamp(row.get("created_at") or row.get("updated_at"))
+        age_s = (now - created).total_seconds() if created is not None else 10_000
+        # Queued but never picked up (dead worker / test leftover) — expire it.
+        if status == "queued" and age_s > 45:
+            run_store.update_run(
+                row["id"],
+                status="failed",
+                success=False,
+                stage="api",
+                reason="Stale queued run expired — worker never started",
+                delivery_status="failed",
+            )
+            continue
+        # Running too long without finishing — do not keep reusing it.
+        if status == "running" and age_s > 600:
+            run_store.update_run(
+                row["id"],
+                status="failed",
+                success=False,
+                stage="api",
+                reason="Stale running run expired",
+                delivery_status="failed",
+            )
+            continue
+        return row
+    return None
+
+
 def _execute_run(run_id: str, request: RunRequest) -> None:
     run_store.update_run(run_id, status="running", stage="pipeline")
     custom = bool(request.period_start and request.period_end)
@@ -300,6 +414,8 @@ def _execute_run(run_id: str, request: RunRequest) -> None:
     export = Path(request.export_path) if request.export_path else _default_export_path()
     if not export.is_absolute():
         export = PROJECT_ROOT / export
+    # Chip switches use fast=True; full LLM only when Docs/email or explicit refresh.
+    skip_llm = bool(request.fast) and not request.publish_docs and not request.send_email
 
     try:
         result = run_pipeline(
@@ -313,6 +429,7 @@ def _execute_run(run_id: str, request: RunRequest) -> None:
             enable_gmail=request.send_email,
             docs_dry_run=request.docs_dry_run,
             gmail_dry_run=request.gmail_dry_run,
+            skip_llm=skip_llm,
         )
         run_store.update_run(
             run_id,
@@ -377,6 +494,63 @@ def start_run(request: RunRequest) -> dict[str, Any]:
             ),
         )
 
+    # Serve a finished cache immediately when the UI asks for a fast chip switch.
+    if request.fast and not request.publish_docs and not request.send_email:
+        cached = load_pulse(
+            OUTPUT_DIR,
+            weeks,
+            period_start=request.period_start,
+            period_end=request.period_end,
+        )
+        if isinstance(cached, dict):
+            # Promote cache to latest so /pulse/latest without weeks also matches.
+            try:
+                (OUTPUT_DIR / "pulse_latest.json").write_text(
+                    json.dumps(cached, indent=2, ensure_ascii=False) + "\n",
+                    encoding="utf-8",
+                )
+            except OSError:
+                pass
+            row = run_store.create_run(
+                weeks=weeks,
+                publish_docs=False,
+                send_email=False,
+                period_start=request.period_start,
+                period_end=request.period_end,
+            )
+            run_store.update_run(
+                row["id"],
+                status="succeeded",
+                success=True,
+                stage="cache",
+                reason="",
+                review_count=int(cached.get("review_count") or 0),
+                delivery_status="cached",
+            )
+            return {
+                "id": row["id"],
+                "status": "succeeded",
+                "weeks": weeks,
+                "period_start": request.period_start,
+                "period_end": request.period_end,
+                "cached": True,
+            }
+
+    active = _find_active_run(
+        weeks=weeks,
+        period_start=request.period_start,
+        period_end=request.period_end,
+    )
+    if active is not None:
+        return {
+            "id": active["id"],
+            "status": active["status"],
+            "weeks": weeks,
+            "period_start": request.period_start,
+            "period_end": request.period_end,
+            "reused": True,
+        }
+
     row = run_store.create_run(
         weeks=weeks,
         publish_docs=request.publish_docs,
@@ -399,6 +573,7 @@ def start_run(request: RunRequest) -> dict[str, Any]:
         "weeks": weeks,
         "period_start": request.period_start,
         "period_end": request.period_end,
+        "fast": bool(request.fast),
     }
 
 

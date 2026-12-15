@@ -183,11 +183,22 @@ function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
-async function fetchPulseMatchingRange(range, { attempts = 6, delayMs = 1500 } = {}) {
+async function fetchPulseMatchingRange(range, { attempts = 6, delayMs = 800 } = {}) {
   let last = null
   for (let i = 0; i < attempts; i += 1) {
-    last = await fetchLatestPulse({ allowFallback: false })
+    last = await fetchLatestPulse({
+      allowFallback: false,
+      weeks: range?.weeks,
+      period_start: range?.period_start,
+      period_end: range?.period_end,
+    })
     if (pulseMatchesRange(last, range)) return last
+    // Also try unscoped latest in case the cache write just promoted it.
+    if (range?.weeks) {
+      const latest = await fetchLatestPulse({ allowFallback: false })
+      if (pulseMatchesRange(latest, range)) return latest
+      last = latest
+    }
     if (i < attempts - 1) await sleep(delayMs)
   }
   return last
@@ -325,86 +336,114 @@ function showEmptyDashboard(message) {
   }
 }
 
+async function finishSucceededRun(expectedRange = null) {
+  setLoadStatus('Updating dashboard…')
+  try {
+    const pulse = expectedRange
+      ? await fetchPulseMatchingRange(expectedRange, { attempts: 8, delayMs: 400 })
+      : await fetchLatestPulse({ allowFallback: false })
+    if (expectedRange && !pulseMatchesRange(pulse, expectedRange)) {
+      const msg = `Run finished but latest pulse is still ${pulse?.window_weeks || '—'} wks (wanted ${expectedRange.weeks}). Try Refresh.`
+      setLoadStatus(msg)
+      if (expectedRange) syncRangeControls(expectedRange)
+      else restoreDisplayedControls()
+      if (!displayedPulse) showEmptyDashboard(msg)
+      return false
+    }
+    commitPulseAndRange(
+      pulse,
+      expectedRange || {
+        mode: String(pulse.window_weeks),
+        weeks: Number(pulse.window_weeks),
+        period_start: pulse.period_start,
+        period_end: pulse.period_end,
+      },
+    )
+    setLoadStatus('Ready')
+    return true
+  } catch (err) {
+    const msg = err.message || 'Could not load the finished analysis'
+    setLoadStatus(msg)
+    if (expectedRange) syncRangeControls(expectedRange)
+    else restoreDisplayedControls()
+    if (!displayedPulse) showEmptyDashboard(msg)
+    return false
+  }
+}
+
 async function pollRun(runId, expectedRange = null) {
   activeRunId = runId
   let attempts = 0
-  return new Promise((resolve) => {
-    const timer = setInterval(async () => {
-      attempts += 1
-      try {
-        const row = await fetchRun(runId)
-        if (row.status === 'succeeded' || row.status === 'failed') {
-          clearInterval(timer)
-          if (activeRunId === runId) activeRunId = null
-          if (row.status === 'succeeded') {
-            setLoadStatus('Updating dashboard…')
-            try {
-              const pulse = expectedRange
-                ? await fetchPulseMatchingRange(expectedRange)
-                : await fetchLatestPulse({ allowFallback: false })
-              if (expectedRange && !pulseMatchesRange(pulse, expectedRange)) {
-                const msg = `Run finished but latest pulse is still ${pulse?.window_weeks || '—'} wks (wanted ${expectedRange.weeks}). Try Refresh.`
-                setLoadStatus(msg)
-                if (expectedRange) syncRangeControls(expectedRange)
-                else restoreDisplayedControls()
-                if (!displayedPulse) showEmptyDashboard(msg)
-              } else {
-                // Chip + period + review counts flip together only when data is ready.
-                commitPulseAndRange(pulse, expectedRange || {
-                  mode: String(pulse.window_weeks),
-                  weeks: Number(pulse.window_weeks),
-                  period_start: pulse.period_start,
-                  period_end: pulse.period_end,
-                })
-                setLoadStatus('Ready')
-              }
-            } catch (err) {
-              const msg = err.message || 'Could not load the finished analysis'
-              setLoadStatus(msg)
-              if (expectedRange) syncRangeControls(expectedRange)
-              else restoreDisplayedControls()
-              if (!displayedPulse) showEmptyDashboard(msg)
-            }
-            resolve(true)
-          } else {
-            const reason = row.reason || 'Run failed'
-            const weeksLabel = expectedRange?.weeks || 'selected'
-            setLoadStatus(`${weeksLabel}w analysis failed: ${reason}`)
-            // Keep chip on the requested window so the failure is attributable.
-            if (expectedRange) syncRangeControls(expectedRange)
-            else restoreDisplayedControls()
-            const banner = $('[data-bind="api-status"]')
-            if (banner) {
-              banner.textContent = displayedPulse
-                ? `${weeksLabel}w analysis failed — still showing the previous pulse. ${reason}`
-                : `${weeksLabel}w analysis failed: ${reason}`
-              banner.classList.remove('hidden')
-            }
-            if (!displayedPulse) showEmptyDashboard(reason)
-            resolve(false)
-          }
+  const tick = async (resolve) => {
+    attempts += 1
+    try {
+      const row = await fetchRun(runId)
+      if (row.status === 'succeeded' || row.status === 'failed') {
+        if (activeRunId === runId) activeRunId = null
+        if (row.status === 'succeeded') {
+          await finishSucceededRun(expectedRange)
           setWeekControlsBusy(false)
           loadInFlight = false
+          resolve(true)
+          return true
         }
-      } catch {
-        /* keep polling briefly */
+        const reason = row.reason || 'Run failed'
+        const weeksLabel = expectedRange?.weeks || 'selected'
+        setLoadStatus(`${weeksLabel}w analysis failed: ${reason}`)
+        if (expectedRange) syncRangeControls(expectedRange)
+        else restoreDisplayedControls()
+        const banner = $('[data-bind="api-status"]')
+        if (banner) {
+          banner.textContent = displayedPulse
+            ? `${weeksLabel}w analysis failed — still showing the previous pulse. ${reason}`
+            : `${weeksLabel}w analysis failed: ${reason}`
+          banner.classList.remove('hidden')
+        }
+        if (!displayedPulse) showEmptyDashboard(reason)
+        setWeekControlsBusy(false)
+        loadInFlight = false
+        resolve(false)
+        return true
       }
-      if (attempts > 120) {
-        clearInterval(timer)
+      // Stuck in queued with no progress — don't wait the full 5 minutes.
+      if (row.status === 'queued' && attempts >= 8) {
         if (activeRunId === runId) activeRunId = null
-        setLoadStatus('Timed out — try again')
+        setLoadStatus('Analysis never started — try again')
         restoreDisplayedControls()
         setWeekControlsBusy(false)
         loadInFlight = false
         resolve(false)
+        return true
       }
-    }, 2500)
+    } catch {
+      /* keep polling briefly */
+    }
+    if (attempts > 60) {
+      if (activeRunId === runId) activeRunId = null
+      setLoadStatus('Timed out — try again')
+      restoreDisplayedControls()
+      setWeekControlsBusy(false)
+      loadInFlight = false
+      resolve(false)
+      return true
+    }
+    return false
+  }
+
+  return new Promise((resolve) => {
+    // Check immediately so cache hits / fast runs don't wait 2.5s.
+    tick(resolve).then((done) => {
+      if (done) return
+      const timer = setInterval(async () => {
+        if (await tick(resolve)) clearInterval(timer)
+      }, 1500)
+    })
   })
 }
 
 async function triggerRangeRun(
   range,
-  { publishDocs = false, sendEmail = false, clearDashboard = false } = {},
+  { publishDocs = false, sendEmail = false, clearDashboard = false, fast = true } = {},
 ) {
   if (loadInFlight) return null
   loadInFlight = true
@@ -425,19 +464,55 @@ async function triggerRangeRun(
   }
   if (clearDashboard || !displayedPulse) {
     showEmptyDashboard(
-      `Analyzing last ${range.weeks} weeks — this can take 1–2 minutes (LLM + clustering).`,
+      fast
+        ? `Analyzing last ${range.weeks} weeks — usually a few seconds…`
+        : `Analyzing last ${range.weeks} weeks — this can take 1–2 minutes (LLM + clustering).`,
     )
   }
   try {
+    // Instant path: paint a previously computed window without re-running.
+    if (fast && !publishDocs && !sendEmail) {
+      try {
+        const cached = await fetchLatestPulse({
+          allowFallback: false,
+          weeks: range.weeks,
+          period_start: range.period_start,
+          period_end: range.period_end,
+        })
+        if (pulseMatchesRange(cached, range)) {
+          commitPulseAndRange(cached, range, {
+            bannerText: `Cached ${range.weeks}-week analysis (${formatNumber(cached.review_count)} reviews)`,
+          })
+          setLoadStatus('Ready')
+          setWeekControlsBusy(false)
+          loadInFlight = false
+          return { id: null, status: 'succeeded', cached: true, weeks: range.weeks }
+        }
+      } catch {
+        /* cache miss — start a fast local run */
+      }
+    }
+
     warmApi({ onStatus: setLoadStatus }).catch(() => {})
     setLoadStatus(`Starting analysis (${range.weeks} wks)…`)
     const result = await startRun(
       runPayloadFromRange(range, {
         publish_docs: publishDocs,
         send_email: sendEmail,
+        fast: Boolean(fast) && !publishDocs && !sendEmail,
       }),
     )
-    setLoadStatus(`Running ${range.weeks}-week pipeline…`)
+    if (result?.status === 'succeeded') {
+      await finishSucceededRun(range)
+      setWeekControlsBusy(false)
+      loadInFlight = false
+      return result
+    }
+    setLoadStatus(
+      fast
+        ? `Building ${range.weeks}-week themes…`
+        : `Running ${range.weeks}-week pipeline…`,
+    )
     await pollRun(result.id, range)
     return result
   } catch (err) {
@@ -459,7 +534,12 @@ function wireRunButtons() {
       const publishDocs = el.dataset.publish === 'true'
       const sendEmail = el.dataset.email === 'true'
       try {
-        await triggerRangeRun(range, { publishDocs, sendEmail })
+        // Explicit Run uses full LLM path; week chips stay on fast local analysis.
+        await triggerRangeRun(range, {
+          publishDocs,
+          sendEmail,
+          fast: !(publishDocs || sendEmail),
+        })
       } catch (err) {
         alert(err.message || 'Could not start run')
       }

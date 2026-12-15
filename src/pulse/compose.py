@@ -308,6 +308,90 @@ def _average_rating(reviews: list[ThemedReview] | tuple[ThemedReview, ...]) -> f
     return sum(ratings) / len(ratings)
 
 
+def compose_pulse_local(
+    *,
+    themed_reviews: list[ThemedReview] | tuple[ThemedReview, ...],
+    top_themes: list[ThemeSummary] | tuple[ThemeSummary, ...],
+    quotes: list[Quote] | tuple[Quote, ...],
+    period_start: date | str,
+    period_end: date | str,
+    max_words: int = 250,
+    review_count: int | None = None,
+    average_rating: float | None = None,
+) -> PulsePayload:
+    """Build a valid pulse from local theme metrics — no Groq round-trip.
+
+    Used for UI week-chip switches (2w→4w) so themes/quotes appear in seconds.
+    """
+
+    if not top_themes:
+        raise ComposeError("Missing top-theme evidence for report generation")
+    if len(quotes) != 3:
+        raise ComposeError("Report generation requires exactly 3 quotes")
+    if max_words > 250:
+        raise ComposeError("max_words must be at most 250")
+
+    analyzed_count = review_count if review_count is not None else len(themed_reviews)
+    avg = average_rating if average_rating is not None else _average_rating(themed_reviews)
+    insights = {theme.theme_id: _fallback_insight(theme) for theme in top_themes}
+    actions = [_fallback_action(theme) for theme in top_themes]
+    insights, actions = _ensure_complete_copy(insights, actions, top_themes)
+
+    body = render_pulse_body(
+        period_start=period_start,
+        period_end=period_end,
+        review_count=analyzed_count,
+        average_rating=avg,
+        top_themes=top_themes,
+        insights=insights,
+        quotes=quotes,
+        actions=actions,
+    )
+    if word_count(body) > max_words:
+        body, insights, actions = _trim_for_limit(
+            body,
+            insights,
+            actions,
+            max_words=max_words,
+            period_start=period_start,
+            period_end=period_end,
+            review_count=analyzed_count,
+            average_rating=avg,
+            top_themes=top_themes,
+            quotes=quotes,
+        )
+        insights, actions = _ensure_complete_copy(insights, actions, top_themes)
+        body = render_pulse_body(
+            period_start=period_start,
+            period_end=period_end,
+            review_count=analyzed_count,
+            average_rating=avg,
+            top_themes=top_themes,
+            insights=insights,
+            quotes=quotes,
+            actions=actions,
+        )
+    if word_count(body) > max_words:
+        raise ComposeError(
+            "Unable to fit the weekly report within 250 words without changing quote wording"
+        )
+    if not _quotes_present_verbatim(body, quotes):
+        raise ComposeError("Generated report altered verbatim quotes")
+
+    return PulsePayload(
+        title=PULSE_TITLE,
+        period_start=period_start,
+        period_end=period_end,
+        review_count=analyzed_count,
+        average_rating=avg,
+        top_themes=list(top_themes),
+        quotes=list(quotes),
+        actions=list(actions),
+        body=body,
+        word_count=word_count(body),
+    )
+
+
 def compose_pulse(
     *,
     client: SupportsChat,
@@ -321,8 +405,21 @@ def compose_pulse(
     action_count: int = 3,
     review_count: int | None = None,
     average_rating: float | None = None,
+    skip_llm: bool = False,
 ) -> PulsePayload:
     """Generate the weekly report with Groq while keeping quotes verbatim."""
+
+    if skip_llm:
+        return compose_pulse_local(
+            themed_reviews=themed_reviews,
+            top_themes=top_themes,
+            quotes=quotes,
+            period_start=period_start,
+            period_end=period_end,
+            max_words=max_words,
+            review_count=review_count,
+            average_rating=average_rating,
+        )
 
     if not top_themes:
         raise ComposeError("Missing top-theme evidence for report generation")

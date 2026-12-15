@@ -8,7 +8,7 @@ from typing import Protocol
 
 from pulse.artifacts import update_run_summary_delivery, write_artifacts
 from pulse.cluster import ClusterError, assign_themes
-from pulse.compose import ComposeError, compose_pulse
+from pulse.compose import ComposeError, compose_pulse, compose_pulse_local
 from pulse.config import (
     MAX_WINDOW_WEEKS,
     MIN_WINDOW_WEEKS,
@@ -30,7 +30,7 @@ from pulse.models import RunResult
 from pulse.quotes import QuoteError, select_quotes
 from pulse.rank import RankError, rank_themes
 from pulse.sanitize import SanitizeError, sanitize_reviews
-from pulse.validate import ValidationResult, validate_pulse
+from pulse.validate import ValidationResult, validate_local, validate_pulse
 from pulse.window import (
     WindowError,
     WindowResult,
@@ -81,12 +81,17 @@ def run_pipeline(
     gmail_dry_run: bool = False,
     settings_path: str | Path | None = None,
     themes_path: str | Path | None = None,
+    skip_llm: bool = False,
 ) -> RunResult:
     """Run raw export → clean → theme → LLM report → validate → local artifacts.
 
     Docs delivery runs only when ``enable_docs`` is true, after validation.
     Gmail delivery runs only when ``enable_gmail`` is true, after validation
     (and after Docs when both are enabled so the Doc link can be included).
+
+    When ``skip_llm`` is true (UI week-chip switches), compose uses local
+    metric-backed copy and Groq validation is skipped so 2w→4w finishes in
+    a few seconds instead of waiting on Groq.
     """
 
     root = Path(project_root) if project_root else PROJECT_ROOT
@@ -213,21 +218,33 @@ def run_pipeline(
             dropped_date_count=windowed.dropped_date_count,
         )
 
-    # --- Groq weekly report ---
+    # --- weekly report (local-fast for chip switches, Groq for full runs) ---
+    groq_client: SupportsChat | None = None
     try:
-        groq_client: SupportsChat = client if client is not None else GroqClient(project_root=root)
-        pulse = compose_pulse(
-            client=groq_client,
-            themed_reviews=themed,
-            top_themes=ranked.top_themes,
-            themes=config.themes,
-            quotes=quotes,
-            period_start=windowed.period_start,
-            period_end=windowed.period_end,
-            max_words=config.settings.max_words,
-            action_count=config.settings.action_count,
-            review_count=len(themed),
-        )
+        if skip_llm:
+            pulse = compose_pulse_local(
+                themed_reviews=themed,
+                top_themes=ranked.top_themes,
+                quotes=quotes,
+                period_start=windowed.period_start,
+                period_end=windowed.period_end,
+                max_words=config.settings.max_words,
+                review_count=len(themed),
+            )
+        else:
+            groq_client = client if client is not None else GroqClient(project_root=root)
+            pulse = compose_pulse(
+                client=groq_client,
+                themed_reviews=themed,
+                top_themes=ranked.top_themes,
+                themes=config.themes,
+                quotes=quotes,
+                period_start=windowed.period_start,
+                period_end=windowed.period_end,
+                max_words=config.settings.max_words,
+                action_count=config.settings.action_count,
+                review_count=len(themed),
+            )
     except (ComposeError, GroqError) as exc:
         return _fail(
             "compose",
@@ -238,19 +255,32 @@ def run_pipeline(
 
     # --- validate ---
     try:
-        validation: ValidationResult = validate_pulse(
-            pulse=pulse,
-            themed_reviews=themed,
-            ranked_themes=ranked.ranked_themes,
-            top_themes=ranked.top_themes,
-            window_weeks=window_weeks,
-            period_start=windowed.period_start,
-            period_end=windowed.period_end,
-            max_words=config.settings.max_words,
-            client=groq_client,
-            project_root=root,
-            custom_period=custom_period,
-        )
+        if skip_llm:
+            validation = validate_local(
+                pulse=pulse,
+                themed_reviews=themed,
+                ranked_themes=ranked.ranked_themes,
+                top_themes=ranked.top_themes,
+                window_weeks=window_weeks,
+                period_start=windowed.period_start,
+                period_end=windowed.period_end,
+                max_words=config.settings.max_words,
+                custom_period=custom_period,
+            )
+        else:
+            validation = validate_pulse(
+                pulse=pulse,
+                themed_reviews=themed,
+                ranked_themes=ranked.ranked_themes,
+                top_themes=ranked.top_themes,
+                window_weeks=window_weeks,
+                period_start=windowed.period_start,
+                period_end=windowed.period_end,
+                max_words=config.settings.max_words,
+                client=groq_client,
+                project_root=root,
+                custom_period=custom_period,
+            )
     except Exception as exc:  # noqa: BLE001 - fail closed with stage context
         return _fail(
             "validate",

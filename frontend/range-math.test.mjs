@@ -28,6 +28,7 @@ describe('week chip date math', () => {
     assert.equal(payload.period_end, '2026-12-15')
     assert.equal(weeksFromPeriod(payload.period_start, payload.period_end), 4)
     assert.equal('weeks' in payload, false)
+    assert.equal(payload.fast, true)
   })
 
   it('matches a live 4w pulse to the selected 4w chip', () => {

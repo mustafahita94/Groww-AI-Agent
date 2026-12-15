@@ -472,6 +472,32 @@ def test_gmail_not_called_when_validation_fails(
     assert mcp.calls == []
 
 
+def test_skip_llm_fast_path_writes_pulse_without_groq(tmp_path: Path) -> None:
+    """UI week-chip switches use skip_llm so themes appear without waiting on Groq."""
+
+    processed = tmp_path / "processed"
+    output = tmp_path / "output"
+    client = StubGroq(validation_passed=True)
+
+    result = run_pipeline(
+        export_path=FIXTURE_PATH,
+        period_start=date(2026, 11, 17),
+        period_end=date(2026, 12, 12),
+        project_root=PROJECT_ROOT,
+        processed_dir=processed,
+        output_dir=output,
+        client=client,
+        skip_llm=True,
+    )
+
+    assert result.success, result.reason
+    assert client.calls == 0
+    latest = json.loads((output / "pulse_latest.json").read_text(encoding="utf-8"))
+    assert int(latest["window_weeks"]) == 4
+    assert (output / "pulses" / "4w.json").is_file()
+    assert latest.get("themes")
+
+
 def test_gmail_failure_keeps_local_pulse_and_doc_link(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

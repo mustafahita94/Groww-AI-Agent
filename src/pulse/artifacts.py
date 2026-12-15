@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from pulse.models import PulsePayload, ThemeSummary, ThemedReview
+from pulse.pulse_cache import save_pulse
 from pulse.validate import ValidationResult
 
 
@@ -383,11 +384,15 @@ def write_artifacts(
     )
     _write_json(pulse_latest_path, pulse_latest)
 
+    # Keep a per-window copy so chip switches (2w↔4w) can reuse without re-running.
+    cached_path = save_pulse(output_root, window_weeks, pulse_latest)
+
     summary["artifacts"] = {
         "reviews_sanitized": str(reviews_path),
         "theme_summary": str(theme_path),
         "weekly_pulse": str(pulse_path),
         "pulse_latest": str(pulse_latest_path),
+        "pulse_cache": str(cached_path),
     }
     _write_json(run_summary_path, summary)
 

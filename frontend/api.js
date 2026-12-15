@@ -118,9 +118,27 @@ export async function warmApi({ onStatus } = {}) {
   throw lastError || new Error('Could not reach pulse API')
 }
 
-export async function fetchLatestPulse({ allowFallback = true } = {}) {
+export async function fetchLatestPulse({
+  allowFallback = true,
+  weeks = null,
+  period_start = null,
+  period_end = null,
+} = {}) {
+  const params = new URLSearchParams()
+  if (weeks != null) params.set('weeks', String(weeks))
+  if (period_start) params.set('period_start', String(period_start).slice(0, 10))
+  if (period_end) params.set('period_end', String(period_end).slice(0, 10))
+  const query = params.toString()
+  const suffix = query ? `?${query}` : ''
+
+  const urls = []
+  if (PULSE_CONFIG.useSameOriginProxy) {
+    urls.push(`${PULSE_CONFIG.pulseProxyPath}${suffix}`)
+  }
+  urls.push(`${PULSE_CONFIG.apiBaseUrl}/pulse/latest${suffix}`)
+
   try {
-    return await getJsonFirstOk(pulseReadUrls(), {
+    return await getJsonFirstOk(urls, {
       timeoutMs: PULSE_CONFIG.fetchTimeoutMs,
     })
   } catch (err) {

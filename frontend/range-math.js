@@ -49,6 +49,8 @@ export function runPayloadFromRange(range, extras = {}) {
     period_end: range.period_end || isoToday(),
     publish_docs: false,
     send_email: false,
+    // Week-chip switches skip Groq; local theme/quote analysis finishes in seconds.
+    fast: true,
     ...extras,
   }
 }

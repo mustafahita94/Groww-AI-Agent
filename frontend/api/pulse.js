@@ -30,7 +30,8 @@ export default async function handler(req, res) {
 
   try {
     await wakeUpstream(base, 45_000)
-    const upstream = await fetch(`${base}/pulse/latest`, {
+    const query = req.url && req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : ''
+    const upstream = await fetch(`${base}/pulse/latest${query}`, {
       headers: { Accept: 'application/json' },
       signal: AbortSignal.timeout(50_000),
     })
