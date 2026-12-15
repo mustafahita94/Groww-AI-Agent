@@ -19,8 +19,36 @@ const OWNERS = ['Product', 'Growth', 'Support']
 
 let activeRunId = null
 let loadInFlight = false
-/** Last window the user asked for — dashboard metrics must match this. */
+/** Window the user asked for (may still be running). */
 let desiredRange = null
+/** Window + pulse currently painted on screen — chip/labels/metrics stay locked here until the next matching pulse is ready. */
+let displayedRange = null
+let displayedPulse = null
+
+function commitPulseAndRange(pulse, range, { bannerText } = {}) {
+  if (!pulse || !range) return
+  desiredRange = range
+  displayedRange = range
+  displayedPulse = pulse
+  persistRange(range)
+  syncRangeControls(range)
+  applyPulseToPage(pulse, {
+    bannerText:
+      bannerText ??
+      (isPlaceholderPulse(pulse)
+        ? undefined
+        : `Live ${pulse.window_weeks}-week analysis (${formatNumber(pulse.review_count)} reviews)`),
+    syncFilter: false,
+  })
+}
+
+function restoreDisplayedControls() {
+  if (displayedRange) {
+    syncRangeControls(displayedRange)
+    return
+  }
+  if (desiredRange) syncRangeControls(desiredRange)
+}
 
 function $(selector, root = document) {
   return root.querySelector(selector)
@@ -296,11 +324,6 @@ async function pollRun(runId, expectedRange = null) {
           if (activeRunId === runId) activeRunId = null
           if (row.status === 'succeeded') {
             setLoadStatus('Updating dashboard…')
-            if (expectedRange) {
-              desiredRange = expectedRange
-              syncRangeControls(expectedRange)
-              persistRange(expectedRange)
-            }
             try {
               const pulse = expectedRange
                 ? await fetchPulseMatchingRange(expectedRange)
@@ -308,27 +331,30 @@ async function pollRun(runId, expectedRange = null) {
               if (expectedRange && !pulseMatchesRange(pulse, expectedRange)) {
                 const msg = `Run finished but latest pulse is still ${pulse?.window_weeks || '—'} wks (wanted ${expectedRange.weeks}). Try Refresh.`
                 setLoadStatus(msg)
-                showEmptyDashboard(msg)
-                syncRangeControls(expectedRange)
+                restoreDisplayedControls()
+                if (!displayedPulse) showEmptyDashboard(msg)
               } else {
-                applyPulseToPage(pulse, {
-                  bannerText: `Live ${pulse.window_weeks}-week analysis (${formatNumber(pulse.review_count)} reviews)`,
-                  syncFilter: false,
+                // Chip + period + review counts flip together only when data is ready.
+                commitPulseAndRange(pulse, expectedRange || {
+                  mode: String(pulse.window_weeks),
+                  weeks: Number(pulse.window_weeks),
+                  period_start: pulse.period_start,
+                  period_end: pulse.period_end,
                 })
-                if (expectedRange) syncRangeControls(expectedRange)
                 setLoadStatus('Ready')
               }
             } catch (err) {
               const msg = err.message || 'Could not load the finished analysis'
               setLoadStatus(msg)
-              showEmptyDashboard(msg)
-              if (expectedRange) syncRangeControls(expectedRange)
+              restoreDisplayedControls()
+              if (!displayedPulse) showEmptyDashboard(msg)
             }
             resolve(true)
           } else {
             const reason = row.reason || 'Run failed'
             setLoadStatus(reason)
-            showEmptyDashboard(reason)
+            restoreDisplayedControls()
+            if (!displayedPulse) showEmptyDashboard(reason)
             alert(reason)
             resolve(false)
           }
@@ -342,6 +368,7 @@ async function pollRun(runId, expectedRange = null) {
         clearInterval(timer)
         if (activeRunId === runId) activeRunId = null
         setLoadStatus('Timed out — try again')
+        restoreDisplayedControls()
         setWeekControlsBusy(false)
         loadInFlight = false
         resolve(false)
@@ -352,27 +379,24 @@ async function pollRun(runId, expectedRange = null) {
 
 async function triggerRangeRun(
   range,
-  { publishDocs = false, sendEmail = false, clearDashboard = true } = {},
+  { publishDocs = false, sendEmail = false, clearDashboard = false } = {},
 ) {
   if (loadInFlight) return null
   loadInFlight = true
   desiredRange = range
-  persistRange(range)
-  syncRangeControls(range)
+  // Keep the currently displayed window (chip + metrics + labels) until the
+  // matching pulse arrives — then commit everything in one paint.
+  restoreDisplayedControls()
   setWeekControlsBusy(true)
   setLoadStatus(`Analyzing last ${range.weeks} week${range.weeks === 1 ? '' : 's'}…`)
-  // Paint the selected window on the period chip immediately so UI never
-  // keeps a stale "2-wk window" label while a longer analysis runs.
-  applyPeriod(
-    {
-      period_start: range.period_start,
-      period_end: range.period_end,
-      window_weeks: range.weeks,
-    },
-    { syncFilter: false },
-  )
-  setText('[data-bind="window-label"]', `${range.weeks}-wk window`)
-  if (clearDashboard) {
+  const banner = $('[data-bind="api-status"]')
+  if (banner) {
+    banner.textContent = displayedPulse
+      ? `Switching to ${range.weeks}-week analysis — current pulse stays until the new one is ready…`
+      : `Starting ${range.weeks}-week analysis…`
+    banner.classList.remove('hidden')
+  }
+  if (clearDashboard || !displayedPulse) {
     showEmptyDashboard(
       `Analyzing last ${range.weeks} weeks — this can take 1–2 minutes (LLM + clustering).`,
     )
@@ -386,13 +410,14 @@ async function triggerRangeRun(
         send_email: sendEmail,
       }),
     )
-    setLoadStatus('Running pipeline…')
+    setLoadStatus(`Running ${range.weeks}-week pipeline…`)
     await pollRun(result.id, range)
     return result
   } catch (err) {
     const message = err.message || 'Could not start analysis'
     setLoadStatus(message)
-    showEmptyDashboard(message)
+    restoreDisplayedControls()
+    if (!displayedPulse) showEmptyDashboard(message)
     setWeekControlsBusy(false)
     loadInFlight = false
     throw err
@@ -417,17 +442,18 @@ function wireRunButtons() {
 
 async function onWeekSelected(weeks) {
   if (!WEEK_OPTIONS.includes(weeks) || loadInFlight) return
+  // Same window already on screen — nothing to switch.
+  if (displayedRange && Number(displayedRange.weeks) === weeks && displayedPulse) {
+    setLoadStatus('Ready')
+    return
+  }
   const next = {
     mode: String(weeks),
     weeks,
     period_start: isoWeeksAgo(weeks),
     period_end: isoToday(),
   }
-  // Paint the chip immediately and persist before any await, so a stale
-  // /pulse/latest refresh cannot snap the UI back to an older window.
   desiredRange = next
-  syncRangeControls(next)
-  persistRange(next)
   try {
     await triggerRangeRun(next)
   } catch {
@@ -1070,8 +1096,7 @@ async function ensureDefaultTwoWeekLoad(pulse) {
   }
 
   const range = defaultRange()
-  syncRangeControls(range)
-  persistRange(range)
+  desiredRange = range
 
   const needsLiveAnalysis =
     !pulse ||
@@ -1080,6 +1105,7 @@ async function ensureDefaultTwoWeekLoad(pulse) {
     !pulseHasThemes(pulse)
 
   if (!needsLiveAnalysis) {
+    if (pulse) commitPulseAndRange(pulse, range)
     markDefaultLoadComplete()
     return false
   }
@@ -1091,7 +1117,7 @@ async function ensureDefaultTwoWeekLoad(pulse) {
   }
 
   try {
-    // Keep the 2-week dashboard painted while the live pipeline finishes.
+    // Keep whatever is painted until the live 2w pulse commits atomically.
     await triggerRangeRun(range, { clearDashboard: false })
     markDefaultLoadComplete()
     return true
@@ -1105,78 +1131,72 @@ async function ensureDefaultTwoWeekLoad(pulse) {
 async function hydrateSharedPulse({ autoStartIfMissing = false, warm = true, syncFilter } = {}) {
   const firstVisit = PULSE_CONFIG.autoLoadDefaultOnFirstVisit && !hasCompletedDefaultLoad()
   const bootRange = firstVisit ? defaultRange() : selectedRange()
-  if (!desiredRange) desiredRange = bootRange
+  if (!desiredRange) desiredRange = displayedRange || bootRange
+  // While a run is in flight, never move chips ahead of the painted pulse.
   if (!loadInFlight) {
-    syncRangeControls(desiredRange || bootRange)
+    syncRangeControls(displayedRange || desiredRange || bootRange)
+  } else {
+    restoreDisplayedControls()
   }
 
   const targetRange = desiredRange || bootRange
   const wantDefault =
     Number(targetRange?.weeks) === Number(PULSE_CONFIG.defaultWeeks)
 
-  // 1) Paint instant fallback ONLY when the user wants the default 2w window.
-  //    Never overlay 2w demo metrics on top of a 4w/8w chip selection.
+  // 1) Paint instant fallback ONLY for default/first-visit — and commit chip+data together.
   let painted = null
-  if (wantDefault || firstVisit) {
+  if ((wantDefault || firstVisit) && !displayedPulse) {
     try {
       setLoadStatus('Loading…')
       painted = await fetchFallbackPulse()
-      applyPulseToPage(painted, {
+      const paintRange = {
+        mode: String(painted.window_weeks || PULSE_CONFIG.defaultWeeks),
+        weeks: Number(painted.window_weeks || PULSE_CONFIG.defaultWeeks),
+        period_start: painted.period_start,
+        period_end: painted.period_end,
+      }
+      commitPulseAndRange(painted, paintRange, {
         bannerText: firstVisit
           ? `Default ${PULSE_CONFIG.defaultWeeks}-week themes loaded — confirming live analysis…`
           : 'Showing instant pulse — refreshing from API in the background…',
-        syncFilter: false,
       })
-      syncRangeControls(targetRange)
       if (!loadInFlight) setLoadStatus('Ready')
     } catch {
       /* rare: missing public file */
     }
-  } else {
+  } else if (!displayedPulse) {
     setLoadStatus(`Loading ${targetRange.weeks}-week pulse…`)
-    applyPeriod(
-      {
-        period_start: targetRange.period_start,
-        period_end: targetRange.period_end,
-        window_weeks: targetRange.weeks,
-      },
-      { syncFilter: false },
-    )
-    setText('[data-bind="window-label"]', `${targetRange.weeks}-wk window`)
-    showEmptyDashboard(`Loading ${targetRange.weeks}-week analysis…`)
+    showEmptyDashboard(`Loading analysis…`)
   }
 
-  // 2) Best-effort live refresh (same-origin proxy → Render). Never blocks first paint.
-  let pulse = painted
+  // 2) Best-effort live refresh. Only commit when pulse weeks match the target.
+  let pulse = painted || displayedPulse
   try {
     if (warm) {
       warmApi({ onStatus: () => {} }).catch(() => {})
     }
-    setLoadStatus(painted ? 'Refreshing live data…' : `Loading ${targetRange.weeks}-week pulse…`)
+    if (!loadInFlight) {
+      setLoadStatus(painted || displayedPulse ? 'Refreshing live data…' : 'Loading pulse…')
+    }
     pulse = await fetchLatestPulse({ allowFallback: false })
 
     if (pulseMatchesRange(pulse, targetRange)) {
-      const allowSync =
-        syncFilter ?? (!loadInFlight && !firstVisit && !isPlaceholderPulse(pulse))
-      applyPulseToPage(pulse, {
-        bannerText: isPlaceholderPulse(pulse)
-          ? undefined
-          : `Live ${pulse.window_weeks}-week analysis (${formatNumber(pulse.review_count)} reviews)`,
-        syncFilter: allowSync,
-      })
-      syncRangeControls(targetRange)
-      if (!loadInFlight) setLoadStatus('Ready')
+      if (!loadInFlight) {
+        commitPulseAndRange(pulse, targetRange)
+        setLoadStatus('Ready')
+      }
     } else if (!loadInFlight) {
-      // Latest pulse is a different window than the chip — run analysis for the chip.
+      // Keep the currently displayed pulse/chip as-is; kick off the matching run.
       const banner = $('[data-bind="api-status"]')
       if (banner) {
-        banner.textContent = `Latest pulse is ${pulse.window_weeks || '—'} wks — starting ${targetRange.weeks}-week analysis…`
+        banner.textContent = displayedPulse
+          ? `Latest API pulse is ${pulse.window_weeks || '—'} wks — starting ${targetRange.weeks}-week analysis while keeping the current view…`
+          : `Starting ${targetRange.weeks}-week analysis…`
         banner.classList.remove('hidden')
       }
-      showEmptyDashboard(`Starting ${targetRange.weeks}-week analysis so metrics match the selected window…`)
       if (autoStartIfMissing) {
         try {
-          await triggerRangeRun(targetRange)
+          await triggerRangeRun(targetRange, { clearDashboard: !displayedPulse })
         } catch {
           /* status already shown */
         }
@@ -1185,15 +1205,9 @@ async function hydrateSharedPulse({ autoStartIfMissing = false, warm = true, syn
   } catch (err) {
     const detail = String(err.message || '')
     if (painted && wantDefault) {
-      applyPulseToPage(painted, {
-        bannerText:
-          'API unreachable right now — showing default 2-week pulse. Live analysis will retry when the API is warm.',
-        syncFilter: false,
-      })
-      syncRangeControls(targetRange)
       if (!loadInFlight) setLoadStatus('Ready (demo)')
       pulse = painted
-    } else {
+    } else if (!displayedPulse) {
       const missingPulse =
         detail.includes('No pulse available') ||
         detail.includes('404') ||
@@ -1212,13 +1226,17 @@ async function hydrateSharedPulse({ autoStartIfMissing = false, warm = true, syn
       )
       if (autoStartIfMissing && !loadInFlight) {
         try {
-          await triggerRangeRun(targetRange)
+          await triggerRangeRun(targetRange, { clearDashboard: true })
           if (firstVisit) markDefaultLoadComplete()
         } catch {
           /* status already shown */
         }
       }
       pulse = null
+    } else {
+      restoreDisplayedControls()
+      if (!loadInFlight) setLoadStatus('Ready')
+      pulse = displayedPulse
     }
   }
 
