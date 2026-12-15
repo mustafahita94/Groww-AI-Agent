@@ -122,12 +122,15 @@ def generate_insights_and_actions(
 
     system = (
         "Write concise Groww pulse insights/actions from the given metrics only. "
+        "Complete sentences only — never truncate mid-phrase. "
         "No invented quotes or identity. JSON only."
     )
     user = {
         "instruction": (
-            "One short insight and one concrete action per theme "
-            "(Product/Growth/Support/Leadership). Ground actions in counts + phrases."
+            "One short insight (<=12 words) and one concrete action (<=18 words) "
+            "per theme. Prefix each action with Product/Growth/Support/Leadership. "
+            "Ground actions in negative_review_count and recurring_phrases. "
+            "Never end a line with and/or/to/for/of/the/aiming."
         ),
         "themes": evidence,
         "schema": {

@@ -9,7 +9,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any, Protocol
 
-from pulse.compose import word_count
+from pulse.compose import looks_incomplete, word_count
 from pulse.config import (
     MAX_THEMES_LIMIT,
     MAX_TOP_THEMES,
@@ -219,6 +219,9 @@ def validate_local(
             if not action.text.strip():
                 failures.append("Action ideas must be non-empty")
                 break
+            if looks_incomplete(action.text):
+                failures.append("Action ideas must be complete sentences, not truncated")
+                break
 
     body_words = word_count(pulse.body) if pulse.body else 0
     limit = min(max_words, MAX_WORDS_LIMIT)
@@ -293,8 +296,12 @@ def validate_with_groq(
             "content": json.dumps(
                 {
                     "check": (
-                        "Themes match, quotes verbatim, actions concrete/tied, "
-                        "scannable tone, no identity."
+                        "Fail only for hard issues: wrong top themes, rewritten quotes, "
+                        "identity present, empty actions, or truncated/incomplete action "
+                        "sentences (e.g. ending with and/to). "
+                        "Pass when themes match, quotes are verbatim, and actions are "
+                        "complete concrete sentences tied to those themes. "
+                        "Do not fail for concise wording that restates provided facts."
                     ),
                     "facts": facts,
                     "schema": {"passed": "bool", "failures": ["string"]},

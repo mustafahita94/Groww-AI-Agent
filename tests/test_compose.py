@@ -10,7 +10,13 @@ import pytest
 
 from pulse.actions import build_theme_evidence
 from pulse.cluster import assign_themes
-from pulse.compose import ComposeError, compose_pulse, word_count
+from pulse.compose import (
+    ComposeError,
+    compose_pulse,
+    looks_incomplete,
+    word_count,
+    _shorten_sentence,
+)
 from pulse.config import load_config
 from pulse.ingest import load_reviews
 from pulse.llm.groq import GroqClient, GroqError, load_groq_settings
@@ -193,6 +199,23 @@ def test_groq_settings_default_model_is_gpt_oss_120b(
     settings = load_groq_settings(project_root=tmp_path)
     assert settings.model == "openai/gpt-oss-120b"
     assert settings.base_url == "https://api.groq.com/openai/v1"
+
+
+def test_shorten_sentence_does_not_end_on_dangling_connector() -> None:
+    clipped = _shorten_sentence(
+        "Product: resolve the specific withdraw and deposit failures aiming to reduce tickets",
+        8,
+    )
+    assert not looks_incomplete(clipped)
+    assert not clipped.lower().rstrip(".").endswith((" and", " to", " aiming"))
+
+
+def test_looks_incomplete_detects_truncated_actions() -> None:
+    assert looks_incomplete("resolve the specific withdraw and.")
+    assert looks_incomplete("Support: improve KYC aiming to.")
+    assert not looks_incomplete(
+        "Product: triage top Onboarding and KYC failures from 32 negative reviews."
+    )
 
 
 def test_compose_fails_when_top_theme_evidence_missing() -> None:

@@ -15,6 +15,52 @@ WHITESPACE_RE = re.compile(r"\s+")
 
 PULSE_TITLE = "Groww Weekly Review Pulse"
 
+# Mid-clip leftovers that make scannable copy look truncated ("… and.", "… to.").
+_DANGLING_TAILS = frozenset(
+    {
+        "a",
+        "an",
+        "the",
+        "and",
+        "or",
+        "but",
+        "to",
+        "for",
+        "of",
+        "in",
+        "on",
+        "at",
+        "by",
+        "with",
+        "from",
+        "into",
+        "onto",
+        "as",
+        "vs",
+        "via",
+        "than",
+        "then",
+        "that",
+        "which",
+        "who",
+        "whom",
+        "whose",
+        "aiming",
+        "trying",
+        "including",
+        "using",
+        "about",
+        "toward",
+        "towards",
+        "while",
+        "when",
+        "where",
+        "because",
+        "so",
+        "such",
+    }
+)
+
 
 class SupportsChat(Protocol):
     def chat(
@@ -52,11 +98,39 @@ def _rating_label(rating: int | float | None) -> str:
     return f"{float(rating):.1f}"
 
 
+def looks_incomplete(text: str) -> bool:
+    """True when a line looks cut off mid-phrase (fails scannable/concrete checks)."""
+
+    cleaned = text.strip()
+    if not cleaned:
+        return True
+    tokens = [token for token in WHITESPACE_RE.split(cleaned) if token]
+    if len(tokens) < 4:
+        return True
+    last = tokens[-1].rstrip(".,;:!?\"'").lower()
+    if last in _DANGLING_TAILS:
+        return True
+    if cleaned.endswith((",", ";", ":", "-", "—", "–")):
+        return True
+    return False
+
+
 def _shorten_sentence(text: str, max_words: int) -> str:
+    """Clip to max_words without leaving dangling connectors like 'and.' / 'to.'."""
+
     tokens = [token for token in WHITESPACE_RE.split(text.strip()) if token]
     if len(tokens) <= max_words:
         return text.strip()
-    clipped = " ".join(tokens[:max_words]).rstrip(".,;:")
+
+    window = tokens[:max_words]
+    for index in range(len(window) - 1, 2, -1):
+        if window[index].endswith((".", "!", "?")):
+            return " ".join(window[: index + 1]).strip()
+
+    while len(window) > 3 and window[-1].rstrip(".,;:!?\"'").lower() in _DANGLING_TAILS:
+        window.pop()
+
+    clipped = " ".join(window).rstrip(".,;:")
     return clipped + "."
 
 
@@ -104,6 +178,50 @@ def render_pulse_body(
     return "\n".join(lines).strip() + "\n"
 
 
+def _fallback_insight(theme: ThemeSummary) -> str:
+    return (
+        f"{theme.negative_review_count} negative of {theme.mention_count} mentions "
+        f"need focused follow-up."
+    )
+
+
+def _fallback_action(theme: ThemeSummary) -> ActionIdea:
+    return ActionIdea(
+        theme_id=theme.theme_id,
+        theme_name=theme.name,
+        text=(
+            f"Product: triage top {theme.name} failures from "
+            f"{theme.negative_review_count} negative reviews this window."
+        ),
+    )
+
+
+def _ensure_complete_copy(
+    insights: dict[str, str],
+    actions: list[ActionIdea],
+    top_themes: list[ThemeSummary] | tuple[ThemeSummary, ...],
+) -> tuple[dict[str, str], list[ActionIdea]]:
+    """Replace cut-off Groq/local copy with concrete metric-backed fallbacks."""
+
+    theme_by_id = {theme.theme_id: theme for theme in top_themes}
+    fixed_insights = dict(insights)
+    for theme in top_themes:
+        insight = fixed_insights.get(theme.theme_id, "")
+        if looks_incomplete(insight):
+            fixed_insights[theme.theme_id] = _fallback_insight(theme)
+
+    fixed_actions: list[ActionIdea] = []
+    for action in actions:
+        theme = theme_by_id.get(action.theme_id)
+        if theme is None or looks_incomplete(action.text):
+            fixed_actions.append(
+                _fallback_action(theme) if theme is not None else action
+            )
+        else:
+            fixed_actions.append(action)
+    return fixed_insights, fixed_actions
+
+
 def _trim_for_limit(
     body: str,
     insights: dict[str, str],
@@ -117,7 +235,7 @@ def _trim_for_limit(
     top_themes: list[ThemeSummary] | tuple[ThemeSummary, ...],
     quotes: list[Quote] | tuple[Quote, ...],
 ) -> tuple[str, dict[str, str], list[ActionIdea]]:
-    """Locally shorten insights and actions while keeping quotes verbatim."""
+    """Locally shorten copy while keeping quotes verbatim and actions complete."""
 
     trimmed_insights = dict(insights)
     trimmed_actions = [
@@ -125,27 +243,54 @@ def _trim_for_limit(
         for action in actions
     ]
 
-    for insight_words, action_words in ((18, 22), (12, 16), (8, 12)):
-        for theme_id, insight in list(trimmed_insights.items()):
-            trimmed_insights[theme_id] = _shorten_sentence(insight, insight_words)
-        trimmed_actions = [
-            ActionIdea(
-                theme_id=action.theme_id,
-                theme_name=action.theme_name,
-                text=_shorten_sentence(action.text, action_words),
-            )
-            for action in trimmed_actions
-        ]
-        body = render_pulse_body(
+    def _render(
+        next_insights: dict[str, str],
+        next_actions: list[ActionIdea],
+    ) -> str:
+        return render_pulse_body(
             period_start=period_start,
             period_end=period_end,
             review_count=review_count,
             average_rating=average_rating,
             top_themes=top_themes,
-            insights=trimmed_insights,
+            insights=next_insights,
             quotes=quotes,
-            actions=trimmed_actions,
+            actions=next_actions,
         )
+
+    # Prefer shrinking insights first so actions stay concrete.
+    for insight_words in (16, 12, 10, 8):
+        for theme_id, insight in list(trimmed_insights.items()):
+            candidate = _shorten_sentence(insight, insight_words)
+            trimmed_insights[theme_id] = (
+                candidate if not looks_incomplete(candidate) else insight
+            )
+        body = _render(trimmed_insights, trimmed_actions)
+        if word_count(body) <= max_words:
+            return body, trimmed_insights, trimmed_actions
+
+    for action_words in (20, 16, 14):
+        next_actions: list[ActionIdea] = []
+        for action in trimmed_actions:
+            candidate = _shorten_sentence(action.text, action_words)
+            if looks_incomplete(candidate):
+                theme = next(
+                    (item for item in top_themes if item.theme_id == action.theme_id),
+                    None,
+                )
+                next_actions.append(
+                    _fallback_action(theme) if theme is not None else action
+                )
+            else:
+                next_actions.append(
+                    ActionIdea(
+                        theme_id=action.theme_id,
+                        theme_name=action.theme_name,
+                        text=candidate,
+                    )
+                )
+        trimmed_actions = next_actions
+        body = _render(trimmed_insights, trimmed_actions)
         if word_count(body) <= max_words:
             return body, trimmed_insights, trimmed_actions
 
@@ -203,6 +348,8 @@ def compose_pulse(
     if len(actions) != 3:
         raise ComposeError("Report generation requires exactly 3 action ideas")
 
+    insights, actions = _ensure_complete_copy(insights, actions, top_themes)
+
     # Preferred path: deterministic layout with Groq insights/actions so quotes
     # stay exact and section order is guaranteed.
     body = render_pulse_body(
@@ -230,11 +377,51 @@ def compose_pulse(
             top_themes=top_themes,
             quotes=quotes,
         )
+        insights, actions = _ensure_complete_copy(insights, actions, top_themes)
+        body = render_pulse_body(
+            period_start=period_start,
+            period_end=period_end,
+            review_count=analyzed_count,
+            average_rating=avg,
+            top_themes=top_themes,
+            insights=insights,
+            quotes=quotes,
+            actions=actions,
+        )
+        if word_count(body) > max_words:
+            # Fallbacks can re-inflate slightly; one more insight-only pass.
+            body, insights, actions = _trim_for_limit(
+                body,
+                insights,
+                actions,
+                max_words=max_words,
+                period_start=period_start,
+                period_end=period_end,
+                review_count=analyzed_count,
+                average_rating=avg,
+                top_themes=top_themes,
+                quotes=quotes,
+            )
+            insights, actions = _ensure_complete_copy(insights, actions, top_themes)
+            body = render_pulse_body(
+                period_start=period_start,
+                period_end=period_end,
+                review_count=analyzed_count,
+                average_rating=avg,
+                top_themes=top_themes,
+                insights=insights,
+                quotes=quotes,
+                actions=actions,
+            )
 
     if word_count(body) > max_words:
         raise ComposeError(
             "Unable to fit the weekly report within 250 words without changing quote wording"
         )
+    if any(looks_incomplete(action.text) for action in actions):
+        raise ComposeError("Generated actions are incomplete or truncated")
+    if any(looks_incomplete(insights[theme.theme_id]) for theme in top_themes):
+        raise ComposeError("Generated insights are incomplete or truncated")
     if not _quotes_present_verbatim(body, quotes):
         raise ComposeError("Generated report altered verbatim quotes")
     if PULSE_TITLE not in body:

@@ -17,10 +17,10 @@ DEFAULT_BASE_URL = "https://api.groq.com/openai/v1"
 DEFAULT_TIMEOUT_SECONDS = 60
 DEFAULT_REASONING_EFFORT = "low"
 
-# Free-tier style ceilings for openai/gpt-oss-120b (document only; enforce via budgets).
-# RPM 30 | RPD 1K | TPM 8K | TPD 200K
-# A successful pipeline uses 2 chat calls (insights + validate). Target ~2–3K tokens/run.
-INSIGHTS_MAX_TOKENS = 550
+# Free-tier ceilings for openai/gpt-oss-120b vary by org (often ~100 RPD on_demand).
+# Pipeline uses 2 chat calls/run (insights + validate). Keep output budgets lean but
+# high enough that gpt-oss reasoning does not truncate action JSON mid-sentence.
+INSIGHTS_MAX_TOKENS = 700
 VALIDATE_MAX_TOKENS = 280
 DEFAULT_MAX_TOKENS = INSIGHTS_MAX_TOKENS
 
