@@ -142,6 +142,7 @@ def validate_local(
     period_start: date | str,
     period_end: date | str,
     max_words: int = MAX_WORDS_LIMIT,
+    custom_period: bool = False,
 ) -> ValidationResult:
     """Run authoritative local hard checks. Fail closed."""
 
@@ -150,7 +151,10 @@ def validate_local(
     start = _as_date(period_start)
     end = _as_date(period_end)
 
-    if window_weeks < MIN_WINDOW_WEEKS or window_weeks > MAX_WINDOW_WEEKS:
+    if custom_period:
+        if window_weeks < 1 or window_weeks > MAX_WINDOW_WEEKS:
+            failures.append(f"Custom range weeks must be between 1 and {MAX_WINDOW_WEEKS}")
+    elif window_weeks < MIN_WINDOW_WEEKS or window_weeks > MAX_WINDOW_WEEKS:
         failures.append("Configured weeks must be between 8 and 12")
     if start is None or end is None:
         failures.append("Analysis period start/end must be valid dates")
@@ -360,6 +364,7 @@ def validate_pulse(
     max_words: int = MAX_WORDS_LIMIT,
     client: SupportsChat | None = None,
     project_root: Path | None = None,
+    custom_period: bool = False,
 ) -> ValidationResult:
     """Validate locally, then with Groq. Groq cannot override a local failure."""
 
@@ -373,6 +378,7 @@ def validate_pulse(
         period_start=period_start,
         period_end=period_end,
         max_words=max_words,
+        custom_period=custom_period,
     )
     if not local.local_passed:
         return local

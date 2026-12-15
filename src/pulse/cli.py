@@ -39,6 +39,18 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Optional ISO run date (YYYY-MM-DD). Defaults to today.",
     )
     run_parser.add_argument(
+        "--period-start",
+        type=str,
+        default=None,
+        help="Optional custom range start (YYYY-MM-DD). Requires --period-end.",
+    )
+    run_parser.add_argument(
+        "--period-end",
+        type=str,
+        default=None,
+        help="Optional custom range end (YYYY-MM-DD). Requires --period-start.",
+    )
+    run_parser.add_argument(
         "--publish-docs",
         action="store_true",
         help="After validation, append the pulse to Google Docs via the hosted MCP server",
@@ -61,13 +73,13 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _parse_run_date(value: str | None) -> date | None:
+def _parse_iso_date(value: str | None, flag: str) -> date | None:
     if value is None:
         return None
     try:
         return date.fromisoformat(value)
     except ValueError as exc:
-        raise SystemExit(f"Invalid --run-date: {value}. Use YYYY-MM-DD.") from exc
+        raise SystemExit(f"Invalid {flag}: {value}. Use YYYY-MM-DD.") from exc
 
 
 def format_result(result: RunResult) -> str:
@@ -108,7 +120,19 @@ def main(argv: list[str] | None = None) -> int:
     if args.command != "run":
         parser.error(f"Unknown command: {args.command}")
 
-    if args.weeks < MIN_WINDOW_WEEKS or args.weeks > MAX_WINDOW_WEEKS:
+    has_start = bool(args.period_start)
+    has_end = bool(args.period_end)
+    if has_start != has_end:
+        print(
+            "Error: provide both --period-start and --period-end for a custom range",
+            file=sys.stderr,
+        )
+        return 2
+
+    custom = has_start and has_end
+    if not custom and (
+        args.weeks < MIN_WINDOW_WEEKS or args.weeks > MAX_WINDOW_WEEKS
+    ):
         print(
             f"Error: --weeks must be between {MIN_WINDOW_WEEKS} and {MAX_WINDOW_WEEKS}",
             file=sys.stderr,
@@ -121,8 +145,10 @@ def main(argv: list[str] | None = None) -> int:
 
     result = run_pipeline(
         export_path=export,
-        weeks=args.weeks,
-        run_date=_parse_run_date(args.run_date),
+        weeks=None if custom else args.weeks,
+        run_date=_parse_iso_date(args.run_date, "--run-date"),
+        period_start=_parse_iso_date(args.period_start, "--period-start"),
+        period_end=_parse_iso_date(args.period_end, "--period-end"),
         project_root=PROJECT_ROOT,
         enable_docs=bool(args.publish_docs),
         enable_gmail=bool(args.send_email),

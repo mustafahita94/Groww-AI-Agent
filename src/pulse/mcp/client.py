@@ -34,6 +34,17 @@ class SupportsMcp(Protocol):
     def require_tool(self, name: str) -> McpTool: ...
 
 
+def normalize_mcp_server_url(server_url: str) -> str:
+    """Ensure the MCP endpoint ends with ``/mcp`` (POST to host root returns 405)."""
+
+    value = (server_url or "").strip().rstrip("/")
+    if not value:
+        raise McpError("MCP_SERVER_URL is missing")
+    if not value.endswith("/mcp"):
+        value = f"{value}/mcp"
+    return value
+
+
 class McpClient:
     """Minimal Streamable HTTP MCP client (JSON-RPC over POST /mcp)."""
 
@@ -47,12 +58,10 @@ class McpClient:
         client_name: str = "groww-weekly-pulse",
         client_version: str = "1.0.0",
     ) -> None:
-        if not server_url or not server_url.strip():
-            raise McpError("MCP_SERVER_URL is missing")
         if not api_key or not api_key.strip():
             raise McpError("MCP_API_KEY is missing")
 
-        self.server_url = server_url.strip().rstrip("/")
+        self.server_url = normalize_mcp_server_url(server_url)
         self.api_key = api_key.strip()
         self.timeout_seconds = timeout_seconds
         self.protocol_version = protocol_version
@@ -122,7 +131,18 @@ class McpClient:
                 detail = exc.read().decode("utf-8")
             except Exception:  # noqa: BLE001
                 detail = str(exc.reason)
-            raise McpError(f"MCP HTTP {exc.code}: {detail or exc.reason}") from exc
+            # Notifications may return empty / non-JSON; do not fail the session.
+            if not expect_result and exc.code in {202, 204, 405}:
+                return None
+            hint = ""
+            if exc.code == 405:
+                hint = (
+                    f" (check MCP_SERVER_URL points at the /mcp path; "
+                    f"using {self.server_url})"
+                )
+            raise McpError(
+                f"MCP HTTP {exc.code}: {detail or exc.reason}{hint}"
+            ) from exc
         except URLError as exc:
             raise McpError(f"MCP server unreachable: {exc.reason}") from exc
 

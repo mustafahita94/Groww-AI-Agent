@@ -13,6 +13,7 @@ export const PULSE_CONFIG = {
   runProxyPath: '/api/runs',
   emailProxyPath: '/api/email',
   weekStorageKey: 'pulse_week_window',
+  rangeStorageKey: 'pulse_date_range',
   defaultWeeks: 10,
 }
 

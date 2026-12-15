@@ -75,6 +75,8 @@ def _require_api_key(x_api_key: str | None = Header(default=None, alias="X-API-K
 
 class RunRequest(BaseModel):
     weeks: int | None = Field(default=None, ge=MIN_WINDOW_WEEKS, le=MAX_WINDOW_WEEKS)
+    period_start: str | None = None
+    period_end: str | None = None
     publish_docs: bool = False
     send_email: bool = False
     docs_dry_run: bool = False
@@ -239,18 +241,23 @@ def get_run(run_id: str) -> dict[str, Any]:
     return row
 
 
-def _parse_run_date(value: str | None) -> date | None:
+def _parse_iso_date(value: str | None, field: str) -> date | None:
     if not value:
         return None
     try:
         return date.fromisoformat(value)
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail="run_date must be YYYY-MM-DD") from exc
+        raise HTTPException(status_code=400, detail=f"{field} must be YYYY-MM-DD") from exc
+
+
+def _parse_run_date(value: str | None) -> date | None:
+    return _parse_iso_date(value, "run_date")
 
 
 def _execute_run(run_id: str, request: RunRequest) -> None:
     run_store.update_run(run_id, status="running", stage="pipeline")
-    weeks = request.weeks if request.weeks is not None else _default_weeks()
+    custom = bool(request.period_start and request.period_end)
+    weeks = None if custom else (request.weeks if request.weeks is not None else _default_weeks())
     export = Path(request.export_path) if request.export_path else _default_export_path()
     if not export.is_absolute():
         export = PROJECT_ROOT / export
@@ -260,6 +267,8 @@ def _execute_run(run_id: str, request: RunRequest) -> None:
             export_path=export,
             weeks=weeks,
             run_date=_parse_run_date(request.run_date),
+            period_start=_parse_iso_date(request.period_start, "period_start"),
+            period_end=_parse_iso_date(request.period_end, "period_end"),
             project_root=PROJECT_ROOT,
             enable_docs=request.publish_docs,
             enable_gmail=request.send_email,
@@ -291,12 +300,31 @@ def _execute_run(run_id: str, request: RunRequest) -> None:
 
 @app.post("/runs", dependencies=[Depends(_require_api_key)])
 def start_run(request: RunRequest) -> dict[str, Any]:
-    weeks = request.weeks if request.weeks is not None else _default_weeks()
-    if weeks < MIN_WINDOW_WEEKS or weeks > MAX_WINDOW_WEEKS:
+    has_start = bool(request.period_start)
+    has_end = bool(request.period_end)
+    if has_start != has_end:
         raise HTTPException(
             status_code=400,
-            detail=f"weeks must be between {MIN_WINDOW_WEEKS} and {MAX_WINDOW_WEEKS}",
+            detail="Provide both period_start and period_end for a custom range",
         )
+
+    custom = has_start and has_end
+    period_start = _parse_iso_date(request.period_start, "period_start")
+    period_end = _parse_iso_date(request.period_end, "period_end")
+    if custom and period_start is not None and period_end is not None:
+        if period_start > period_end:
+            raise HTTPException(
+                status_code=400,
+                detail="period_start must be on or before period_end",
+            )
+        weeks = max(1, ((period_end - period_start).days + 6) // 7)
+    else:
+        weeks = request.weeks if request.weeks is not None else _default_weeks()
+        if weeks < MIN_WINDOW_WEEKS or weeks > MAX_WINDOW_WEEKS:
+            raise HTTPException(
+                status_code=400,
+                detail=f"weeks must be between {MIN_WINDOW_WEEKS} and {MAX_WINDOW_WEEKS}",
+            )
 
     export = Path(request.export_path) if request.export_path else _default_export_path()
     if not export.is_absolute():
@@ -314,14 +342,25 @@ def start_run(request: RunRequest) -> dict[str, Any]:
         weeks=weeks,
         publish_docs=request.publish_docs,
         send_email=request.send_email,
+        period_start=request.period_start,
+        period_end=request.period_end,
+    )
+    payload = request.model_copy(
+        update={"weeks": None if custom else weeks},
     )
     thread = threading.Thread(
         target=_execute_run,
-        args=(row["id"], request.model_copy(update={"weeks": weeks})),
+        args=(row["id"], payload),
         daemon=True,
     )
     thread.start()
-    return {"id": row["id"], "status": row["status"], "weeks": weeks}
+    return {
+        "id": row["id"],
+        "status": row["status"],
+        "weeks": weeks,
+        "period_start": request.period_start,
+        "period_end": request.period_end,
+    }
 
 
 @app.post("/deliver/email", dependencies=[Depends(_require_api_key)])

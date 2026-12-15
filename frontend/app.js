@@ -9,7 +9,8 @@ import {
   startRun,
 } from './api.js'
 
-const WEEK_OPTIONS = [8, 9, 10, 11, 12]
+const WEEK_OPTIONS = [8, 10]
+const RANGE_STORAGE_KEY = 'pulse_date_range'
 
 function $(selector, root = document) {
   return root.querySelector(selector)
@@ -20,36 +21,143 @@ function setText(selector, value) {
   if (el) el.textContent = value
 }
 
-function selectedWeeks() {
-  const select = $('[data-bind="week-filter"]')
-  if (select && select.value) {
-    const value = Number(select.value)
-    if (WEEK_OPTIONS.includes(value)) return value
-  }
+function isoToday() {
+  return new Date().toISOString().slice(0, 10)
+}
+
+function isoWeeksAgo(weeks) {
+  const end = new Date()
+  end.setHours(12, 0, 0, 0)
+  const start = new Date(end)
+  start.setDate(start.getDate() - weeks * 7)
+  return start.toISOString().slice(0, 10)
+}
+
+function loadStoredRange() {
   try {
-    const stored = Number(localStorage.getItem(PULSE_CONFIG.weekStorageKey))
-    if (WEEK_OPTIONS.includes(stored)) return stored
+    const raw = localStorage.getItem(RANGE_STORAGE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw)
+    if (!parsed || typeof parsed !== 'object') return null
+    return parsed
+  } catch {
+    return null
+  }
+}
+
+function persistRange(range) {
+  try {
+    localStorage.setItem(RANGE_STORAGE_KEY, JSON.stringify(range))
   } catch {
     /* ignore */
   }
-  return PULSE_CONFIG.defaultWeeks
 }
 
-function persistWeeks(weeks) {
-  try {
-    localStorage.setItem(PULSE_CONFIG.weekStorageKey, String(weeks))
-  } catch {
-    /* ignore */
+function selectedRange() {
+  const modeEl = $('[data-bind="week-filter"]')
+  const mode = modeEl?.value || '10'
+  if (mode === 'custom') {
+    const start = $('[data-bind="period-start"]')?.value
+    const end = $('[data-bind="period-end"]')?.value
+    if (start && end) {
+      return { mode: 'custom', period_start: start, period_end: end, weeks: null }
+    }
+    const stored = loadStoredRange()
+    if (stored?.mode === 'custom' && stored.period_start && stored.period_end) {
+      return {
+        mode: 'custom',
+        period_start: stored.period_start,
+        period_end: stored.period_end,
+        weeks: null,
+      }
+    }
+    return {
+      mode: 'custom',
+      period_start: isoWeeksAgo(PULSE_CONFIG.defaultWeeks),
+      period_end: isoToday(),
+      weeks: null,
+    }
+  }
+
+  const weeks = Number(mode)
+  if (WEEK_OPTIONS.includes(weeks)) {
+    return { mode: String(weeks), weeks, period_start: null, period_end: null }
+  }
+
+  const stored = loadStoredRange()
+  if (stored?.mode === 'custom' && stored.period_start && stored.period_end) {
+    return {
+      mode: 'custom',
+      period_start: stored.period_start,
+      period_end: stored.period_end,
+      weeks: null,
+    }
+  }
+  if (stored?.weeks && WEEK_OPTIONS.includes(Number(stored.weeks))) {
+    return {
+      mode: String(stored.weeks),
+      weeks: Number(stored.weeks),
+      period_start: null,
+      period_end: null,
+    }
+  }
+  return {
+    mode: String(PULSE_CONFIG.defaultWeeks),
+    weeks: PULSE_CONFIG.defaultWeeks,
+    period_start: null,
+    period_end: null,
   }
 }
 
-function syncWeekControls(weeks) {
+function syncCustomVisibility(mode) {
+  document.querySelectorAll('[data-bind="custom-range"]').forEach((el) => {
+    el.classList.toggle('hidden', mode !== 'custom')
+    el.classList.toggle('flex', mode === 'custom')
+  })
+}
+
+function syncRangeControls(range) {
   document.querySelectorAll('[data-bind="week-filter"]').forEach((el) => {
-    el.value = String(weeks)
+    el.value = range.mode === 'custom' ? 'custom' : String(range.weeks || range.mode)
   })
+  if (range.mode === 'custom') {
+    document.querySelectorAll('[data-bind="period-start"]').forEach((el) => {
+      el.value = range.period_start || isoWeeksAgo(PULSE_CONFIG.defaultWeeks)
+    })
+    document.querySelectorAll('[data-bind="period-end"]').forEach((el) => {
+      el.value = range.period_end || isoToday()
+    })
+  }
+  syncCustomVisibility(range.mode === 'custom' ? 'custom' : String(range.weeks || range.mode))
   document.querySelectorAll('[data-action="run-pulse"]').forEach((el) => {
-    el.dataset.weeks = String(weeks)
+    if (range.mode === 'custom') {
+      el.dataset.weeks = ''
+      el.dataset.periodStart = range.period_start || ''
+      el.dataset.periodEnd = range.period_end || ''
+    } else {
+      el.dataset.weeks = String(range.weeks)
+      delete el.dataset.periodStart
+      delete el.dataset.periodEnd
+    }
   })
+}
+
+function runPayloadFromRange(range, extras = {}) {
+  if (range.mode === 'custom') {
+    return {
+      period_start: range.period_start,
+      period_end: range.period_end,
+      publish_docs: false,
+      send_email: false,
+      ...extras,
+    }
+  }
+  return {
+    weeks: range.weeks,
+    publish_docs: false,
+    send_email: false,
+    ...extras,
+  }
 }
 
 async function pollRun(runId) {
@@ -83,15 +191,16 @@ function wireRunButtons() {
       el.setAttribute('aria-busy', 'true')
       if ('disabled' in el) el.disabled = true
       try {
-        const weeks = selectedWeeks()
-        persistWeeks(weeks)
+        const range = selectedRange()
+        persistRange(range)
         const publishDocs = el.dataset.publish === 'true'
         const sendEmail = el.dataset.email === 'true'
-        const result = await startRun({
-          weeks,
-          publish_docs: publishDocs,
-          send_email: sendEmail,
-        })
+        const result = await startRun(
+          runPayloadFromRange(range, {
+            publish_docs: publishDocs,
+            send_email: sendEmail,
+          }),
+        )
         el.textContent = 'Running…'
         pollRun(result.id)
       } catch (err) {
@@ -105,16 +214,42 @@ function wireRunButtons() {
 }
 
 function wireWeekFilter() {
-  const weeks = selectedWeeks()
-  syncWeekControls(weeks)
+  const range = selectedRange()
+  syncRangeControls(range)
 
   document.querySelectorAll('[data-bind="week-filter"]').forEach((el) => {
     el.addEventListener('change', () => {
-      const value = Number(el.value)
-      if (WEEK_OPTIONS.includes(value)) {
-        persistWeeks(value)
-        syncWeekControls(value)
+      if (el.value === 'custom') {
+        const next = {
+          mode: 'custom',
+          weeks: null,
+          period_start:
+            $('[data-bind="period-start"]')?.value || isoWeeksAgo(PULSE_CONFIG.defaultWeeks),
+          period_end: $('[data-bind="period-end"]')?.value || isoToday(),
+        }
+        persistRange(next)
+        syncRangeControls(next)
+        return
       }
+      const weeks = Number(el.value)
+      if (WEEK_OPTIONS.includes(weeks)) {
+        const next = { mode: String(weeks), weeks, period_start: null, period_end: null }
+        persistRange(next)
+        syncRangeControls(next)
+      }
+    })
+  })
+
+  document.querySelectorAll('[data-bind="period-start"], [data-bind="period-end"]').forEach((el) => {
+    el.addEventListener('change', () => {
+      const next = {
+        mode: 'custom',
+        weeks: null,
+        period_start: $('[data-bind="period-start"]')?.value || isoWeeksAgo(PULSE_CONFIG.defaultWeeks),
+        period_end: $('[data-bind="period-end"]')?.value || isoToday(),
+      }
+      persistRange(next)
+      syncRangeControls(next)
     })
   })
 
@@ -122,21 +257,27 @@ function wireWeekFilter() {
     el.addEventListener('click', async (event) => {
       event.preventDefault()
       const original = el.textContent
-      const weeks = selectedWeeks()
-      persistWeeks(weeks)
+      const range = selectedRange()
+      if (range.mode === 'custom') {
+        if (!range.period_start || !range.period_end) {
+          alert('Pick both From and To dates')
+          return
+        }
+        if (range.period_start > range.period_end) {
+          alert('From date must be on or before To date')
+          return
+        }
+      }
+      persistRange(range)
       el.setAttribute('aria-busy', 'true')
       if ('disabled' in el) el.disabled = true
       el.textContent = 'Loading…'
       try {
-        const result = await startRun({
-          weeks,
-          publish_docs: false,
-          send_email: false,
-        })
+        const result = await startRun(runPayloadFromRange(range))
         el.textContent = 'Loading…'
         pollRun(result.id)
       } catch (err) {
-        alert(err.message || 'Could not load that week window')
+        alert(err.message || 'Could not load that date range')
         el.textContent = original
         el.removeAttribute('aria-busy')
         if ('disabled' in el) el.disabled = false
@@ -184,9 +325,27 @@ function applyPeriod(pulse) {
   document.querySelectorAll('[data-bind="period"]').forEach((el) => {
     el.textContent = period
   })
-  if (pulse.window_weeks && WEEK_OPTIONS.includes(Number(pulse.window_weeks))) {
-    syncWeekControls(Number(pulse.window_weeks))
-    persistWeeks(Number(pulse.window_weeks))
+  if (pulse.period_start && pulse.period_end) {
+    const weeks = Number(pulse.window_weeks)
+    if (WEEK_OPTIONS.includes(weeks)) {
+      const next = {
+        mode: String(weeks),
+        weeks,
+        period_start: null,
+        period_end: null,
+      }
+      syncRangeControls(next)
+      persistRange(next)
+    } else {
+      const next = {
+        mode: 'custom',
+        weeks: null,
+        period_start: pulse.period_start,
+        period_end: pulse.period_end,
+      }
+      syncRangeControls(next)
+      persistRange(next)
+    }
   }
   const synced = pulse.period_end
     ? `Period end: ${pulse.period_end}`
@@ -281,9 +440,13 @@ async function hydrateHistory() {
     tbody.innerHTML = runs
       .map((run) => {
         const when = (run.created_at || '').slice(0, 10) || '—'
+        const rangeLabel =
+          run.period_start && run.period_end
+            ? `${run.period_start} → ${run.period_end}`
+            : `${run.weeks || '—'} wks`
         return `<tr class="border-b border-light-outline-variant/60">
           <td class="px-gutter-md py-gutter-md font-mono text-mono-md">${when}</td>
-          <td class="px-gutter-md py-gutter-md">${run.weeks || '—'} wks</td>
+          <td class="px-gutter-md py-gutter-md">${rangeLabel}</td>
           <td class="px-gutter-md py-gutter-md">${formatNumber(run.review_count)}</td>
           <td class="px-gutter-md py-gutter-md">${run.status || '—'}</td>
           <td class="px-gutter-md py-gutter-md">${run.delivery_status || '—'}</td>

@@ -240,17 +240,25 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         <div class="flex flex-wrap items-center justify-end gap-gutter-sm">
         <div class="flex flex-wrap items-center gap-gutter-sm" data-slot="week-filter">
           <label class="inline-flex items-center gap-gutter-xs font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
-            <span>Week window</span>
+            <span>Date range</span>
             <select data-bind="week-filter" class="rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low px-gutter-sm py-gutter-xs font-body text-body-md text-light-on-surface dark:text-dark-on-surface">
               <option value="8">8 weeks</option>
-              <option value="9">9 weeks</option>
               <option value="10" selected>10 weeks</option>
-              <option value="11">11 weeks</option>
-              <option value="12">12 weeks</option>
+              <option value="custom">Custom</option>
             </select>
           </label>
+          <div data-bind="custom-range" class="hidden flex-wrap items-center gap-gutter-xs">
+            <label class="inline-flex items-center gap-gutter-xs font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              <span>From</span>
+              <input type="date" data-bind="period-start" class="rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low px-gutter-sm py-gutter-xs font-body text-body-md text-light-on-surface dark:text-dark-on-surface" />
+            </label>
+            <label class="inline-flex items-center gap-gutter-xs font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">
+              <span>To</span>
+              <input type="date" data-bind="period-end" class="rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low px-gutter-sm py-gutter-xs font-body text-body-md text-light-on-surface dark:text-dark-on-surface" />
+            </label>
+          </div>
           <button type="button" data-action="apply-week" class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-gutter-sm rounded border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container dark:bg-dark-surface-container font-label text-label-md text-light-on-surface dark:text-dark-on-surface hover:bg-light-surface-container-high dark:hover:bg-dark-surface-container-high transition-colors">
-            Apply week
+            Apply range
           </button>
         </div>
         <a href="./new-run.html" data-action="run-pulse" data-weeks="10" data-publish="false" data-email="false" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg hover:bg-light-primary-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-primary transition-colors duration-state-change ease-state-change">

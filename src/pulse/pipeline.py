@@ -31,7 +31,13 @@ from pulse.quotes import QuoteError, select_quotes
 from pulse.rank import RankError, rank_themes
 from pulse.sanitize import SanitizeError, sanitize_reviews
 from pulse.validate import ValidationResult, validate_pulse
-from pulse.window import WindowError, filter_window
+from pulse.window import (
+    WindowError,
+    WindowResult,
+    filter_window,
+    prefilter_raw_reviews,
+    resolve_period,
+)
 
 
 class SupportsChat(Protocol):
@@ -62,6 +68,8 @@ def run_pipeline(
     export_path: str | Path | None = None,
     weeks: int | None = None,
     run_date: date | None = None,
+    period_start: date | None = None,
+    period_end: date | None = None,
     project_root: str | Path | None = None,
     processed_dir: str | Path | None = None,
     output_dir: str | Path | None = None,
@@ -95,8 +103,19 @@ def run_pipeline(
     except ConfigError as exc:
         return _fail("config", str(exc))
 
-    window_weeks = config.settings.window_weeks if weeks is None else weeks
-    if window_weeks < MIN_WINDOW_WEEKS or window_weeks > MAX_WINDOW_WEEKS:
+    try:
+        resolved_start, resolved_end, window_weeks, custom_period = resolve_period(
+            window_weeks=config.settings.window_weeks if weeks is None else weeks,
+            period_start=period_start,
+            period_end=period_end,
+            run_date=run_date,
+        )
+    except WindowError as exc:
+        return _fail("config", str(exc))
+
+    if not custom_period and (
+        window_weeks < MIN_WINDOW_WEEKS or window_weeks > MAX_WINDOW_WEEKS
+    ):
         return _fail("config", "window_weeks must be between 8 and 12")
 
     export = Path(export_path) if export_path else root / config.settings.export_path
@@ -109,21 +128,47 @@ def run_pipeline(
     except IngestError as exc:
         return _fail("ingest", str(exc))
 
+    # --- date pre-filter (skip out-of-window rows before langdetect) ---
+    raw_in_window, prefilter_dropped = prefilter_raw_reviews(
+        raw_reviews,
+        resolved_start,
+        resolved_end,
+    )
+    if not raw_in_window:
+        return _fail(
+            "window",
+            "No reviews remain inside the analysis window",
+            review_count=0,
+            dropped_date_count=prefilter_dropped,
+        )
+
     # --- sanitize (Phase 2; raw rows never skip cleaning) ---
     try:
-        sanitized = sanitize_reviews(raw_reviews)
+        sanitized = sanitize_reviews(raw_in_window)
     except SanitizeError as exc:
         return _fail("sanitize", str(exc))
 
-    # --- date window ---
+    # --- date window (final pass on sanitized dates) ---
     try:
-        windowed = filter_window(sanitized, window_weeks=window_weeks, run_date=run_date)
+        filtered = filter_window(
+            sanitized,
+            period_start=resolved_start,
+            period_end=resolved_end,
+        )
+        windowed = WindowResult(
+            reviews=filtered.reviews,
+            period_start=resolved_start,
+            period_end=resolved_end,
+            dropped_date_count=filtered.dropped_date_count + prefilter_dropped,
+            window_weeks=window_weeks,
+            custom_period=custom_period,
+        )
     except WindowError as exc:
         return _fail(
             "window",
             str(exc),
             review_count=0,
-            dropped_date_count=0,
+            dropped_date_count=prefilter_dropped,
         )
 
     # --- cluster ---
@@ -204,6 +249,7 @@ def run_pipeline(
             max_words=config.settings.max_words,
             client=groq_client,
             project_root=root,
+            custom_period=custom_period,
         )
     except Exception as exc:  # noqa: BLE001 - fail closed with stage context
         return _fail(

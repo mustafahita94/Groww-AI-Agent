@@ -42,6 +42,8 @@ def create_run(
     weeks: int,
     publish_docs: bool,
     send_email: bool,
+    period_start: str | None = None,
+    period_end: str | None = None,
     path: Path | None = None,
 ) -> dict[str, Any]:
     store = path or _default_path()
@@ -51,6 +53,8 @@ def create_run(
         "created_at": _now_iso(),
         "updated_at": _now_iso(),
         "weeks": weeks,
+        "period_start": period_start,
+        "period_end": period_end,
         "publish_docs": publish_docs,
         "send_email": send_email,
         "success": None,

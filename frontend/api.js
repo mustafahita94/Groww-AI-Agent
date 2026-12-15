@@ -50,6 +50,24 @@ export async function startRun(payload) {
   return response.json()
 }
 
+function errorMessageFromBody(err, fallback) {
+  if (!err || typeof err !== 'object') return fallback
+  const detail = err.detail ?? err.error ?? err.message
+  if (typeof detail === 'string' && detail.trim()) return detail
+  if (Array.isArray(detail)) {
+    const parts = detail
+      .map((item) => {
+        if (typeof item === 'string') return item
+        if (item && typeof item === 'object' && item.msg) return String(item.msg)
+        return null
+      })
+      .filter(Boolean)
+    if (parts.length) return parts.join('; ')
+  }
+  if (detail != null) return JSON.stringify(detail)
+  return fallback
+}
+
 export async function sendPulseEmail(payload = { dry_run: false }) {
   const response = await fetch(PULSE_CONFIG.emailProxyPath, {
     method: 'POST',
@@ -63,11 +81,11 @@ export async function sendPulseEmail(payload = { dry_run: false }) {
     let message = `Email failed (${response.status})`
     try {
       const err = await response.json()
-      message = err.detail || err.error || message
+      message = errorMessageFromBody(err, message)
     } catch {
       /* ignore */
     }
-    throw new Error(typeof message === 'string' ? message : JSON.stringify(message))
+    throw new Error(message)
   }
   return response.json()
 }
