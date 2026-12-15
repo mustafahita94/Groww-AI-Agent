@@ -14,6 +14,7 @@ import {
 
 const WEEK_OPTIONS = PULSE_CONFIG.weekOptions || [2, 4, 6, 8, 10, 12]
 const RANGE_STORAGE_KEY = PULSE_CONFIG.rangeStorageKey || 'pulse_date_range'
+const FIRST_VISIT_KEY = PULSE_CONFIG.firstVisitStorageKey || 'pulse_default_loaded'
 const OWNERS = ['Product', 'Growth', 'Support']
 // API preset `weeks` only accepts 8–12; shorter windows use explicit dates.
 const SHORT_WEEK_PRESETS = new Set(WEEK_OPTIONS.filter((w) => w < 8))
@@ -73,6 +74,44 @@ function persistRange(range) {
   } catch {
     /* ignore */
   }
+}
+
+function defaultRange() {
+  const weeks = Number(PULSE_CONFIG.defaultWeeks) || 2
+  return {
+    mode: String(weeks),
+    weeks,
+    period_start: isoWeeksAgo(weeks),
+    period_end: isoToday(),
+  }
+}
+
+function hasCompletedDefaultLoad() {
+  try {
+    return localStorage.getItem(FIRST_VISIT_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+function markDefaultLoadComplete() {
+  try {
+    localStorage.setItem(FIRST_VISIT_KEY, '1')
+  } catch {
+    /* ignore */
+  }
+}
+
+function isPlaceholderPulse(pulse) {
+  return Boolean(pulse?._from_ui_fallback || pulse?.is_demo_fixture)
+}
+
+function matchesDefaultWindow(pulse) {
+  return Number(pulse?.window_weeks) === Number(PULSE_CONFIG.defaultWeeks)
+}
+
+function pulseHasThemes(pulse) {
+  return Array.isArray(pulse?.themes) && pulse.themes.length > 0
 }
 
 function selectedWeeksFromControls() {
@@ -264,14 +303,19 @@ async function pollRun(runId) {
   })
 }
 
-async function triggerRangeRun(range, { publishDocs = false, sendEmail = false } = {}) {
+async function triggerRangeRun(
+  range,
+  { publishDocs = false, sendEmail = false, clearDashboard = true } = {},
+) {
   if (loadInFlight) return null
   loadInFlight = true
   persistRange(range)
   syncRangeControls(range)
   setWeekControlsBusy(true)
   setLoadStatus(`Analyzing last ${range.weeks} week${range.weeks === 1 ? '' : 's'}…`)
-  showEmptyDashboard('Analyzing reviews — this can take 1–2 minutes (LLM + clustering).')
+  if (clearDashboard) {
+    showEmptyDashboard('Analyzing reviews — this can take 1–2 minutes (LLM + clustering).')
+  }
   try {
     warmApi({ onStatus: setLoadStatus }).catch(() => {})
     setLoadStatus(`Starting analysis (${range.weeks} wks)…`)
@@ -327,7 +371,10 @@ async function onWeekSelected(weeks) {
 }
 
 function wireWeekFilter() {
-  const range = selectedRange()
+  const range =
+    PULSE_CONFIG.autoLoadDefaultOnFirstVisit && !hasCompletedDefaultLoad()
+      ? defaultRange()
+      : selectedRange()
   syncRangeControls(range)
   setLoadStatus('Ready')
 
@@ -921,9 +968,12 @@ function applyWeeklyPulse(pulse) {
   }
 }
 
-function applyPulseToPage(pulse, { bannerText } = {}) {
+function applyPulseToPage(pulse, { bannerText, syncFilter } = {}) {
   const weeks = Number(pulse.window_weeks)
-  applyPeriod(pulse, { syncFilter: WEEK_OPTIONS.includes(weeks) })
+  const shouldSync =
+    syncFilter ??
+    (WEEK_OPTIONS.includes(weeks) && !isPlaceholderPulse(pulse))
+  applyPeriod(pulse, { syncFilter: shouldSync })
   const page = document.body.dataset.page
   if (page === 'dashboard') applyDashboard(pulse)
   if (page === 'weekly-pulse') applyWeeklyPulse(pulse)
@@ -935,9 +985,8 @@ function applyPulseToPage(pulse, { bannerText } = {}) {
   if (banner) {
     if (bannerText) {
       banner.textContent = bannerText
-    } else if (pulse._from_ui_fallback || pulse.is_demo_fixture) {
-      banner.textContent =
-        'Instant demo pulse. Choose 2–12 weeks and click Refresh for a live analysis.'
+    } else if (isPlaceholderPulse(pulse)) {
+      banner.textContent = `Default ${PULSE_CONFIG.defaultWeeks}-week pulse with themes ready. Refresh for a new live analysis.`
     } else if (WEEK_OPTIONS.includes(weeks)) {
       banner.textContent = 'Live data from API'
     } else {
@@ -947,14 +996,59 @@ function applyPulseToPage(pulse, { bannerText } = {}) {
   }
 }
 
+async function ensureDefaultTwoWeekLoad(pulse) {
+  if (!PULSE_CONFIG.autoLoadDefaultOnFirstVisit || hasCompletedDefaultLoad() || loadInFlight) {
+    return false
+  }
+
+  const range = defaultRange()
+  syncRangeControls(range)
+  persistRange(range)
+
+  const needsLiveAnalysis =
+    !pulse ||
+    isPlaceholderPulse(pulse) ||
+    !matchesDefaultWindow(pulse) ||
+    !pulseHasThemes(pulse)
+
+  if (!needsLiveAnalysis) {
+    markDefaultLoadComplete()
+    return false
+  }
+
+  const banner = $('[data-bind="api-status"]')
+  if (banner) {
+    banner.textContent = `Loading default ${range.weeks}-week analysis with all themes…`
+    banner.classList.remove('hidden')
+  }
+
+  try {
+    // Keep the 2-week dashboard painted while the live pipeline finishes.
+    await triggerRangeRun(range, { clearDashboard: false })
+    markDefaultLoadComplete()
+    return true
+  } catch {
+    /* status already shown — still mark so we don't loop forever */
+    markDefaultLoadComplete()
+    return false
+  }
+}
+
 async function hydrateSharedPulse({ autoStartIfMissing = false, warm = true } = {}) {
-  // 1) Paint instantly from static fallback so the UI never sits on "Waking API…".
+  const firstVisit = PULSE_CONFIG.autoLoadDefaultOnFirstVisit && !hasCompletedDefaultLoad()
+  const bootRange = firstVisit ? defaultRange() : selectedRange()
+  syncRangeControls(bootRange)
+
+  // 1) Paint instantly from static 2-week fallback so themes are never empty on first open.
   let painted = null
   try {
     setLoadStatus('Loading…')
     painted = await fetchFallbackPulse()
     applyPulseToPage(painted, {
-      bannerText: 'Showing instant demo pulse — refreshing from API in the background…',
+      bannerText: firstVisit
+        ? `Default ${PULSE_CONFIG.defaultWeeks}-week themes loaded — confirming live analysis…`
+        : 'Showing instant pulse — refreshing from API in the background…',
+      syncFilter: false,
     })
     if (!loadInFlight) setLoadStatus('Ready')
   } catch {
@@ -962,50 +1056,62 @@ async function hydrateSharedPulse({ autoStartIfMissing = false, warm = true } = 
   }
 
   // 2) Best-effort live refresh (same-origin proxy → Render). Never blocks first paint.
+  let pulse = painted
   try {
     if (warm) {
       warmApi({ onStatus: () => {} }).catch(() => {})
     }
     setLoadStatus(painted ? 'Refreshing live data…' : 'Loading pulse…')
-    const pulse = await fetchLatestPulse({ allowFallback: !painted })
-    applyPulseToPage(pulse)
+    pulse = await fetchLatestPulse({ allowFallback: !painted })
+    applyPulseToPage(pulse, {
+      syncFilter: !firstVisit && !isPlaceholderPulse(pulse),
+    })
     if (!loadInFlight) setLoadStatus('Ready')
-    return pulse
   } catch (err) {
     const detail = String(err.message || '')
     if (painted) {
       applyPulseToPage(painted, {
         bannerText:
-          'API unreachable right now — showing demo pulse. Click Refresh when the API is warm.',
+          'API unreachable right now — showing default 2-week pulse. Live analysis will retry when the API is warm.',
+        syncFilter: false,
       })
       if (!loadInFlight) setLoadStatus('Ready (demo)')
-      return painted
-    }
-    const missingPulse =
-      detail.includes('No pulse available') ||
-      detail.includes('404') ||
-      detail.toLowerCase().includes('not found')
-    const banner = $('[data-bind="api-status"]')
-    if (banner) {
-      banner.textContent = missingPulse
-        ? 'No pulse yet — pick a week window and click Refresh.'
-        : `Could not load pulse (${detail})`
-      banner.classList.remove('hidden')
-    }
-    showEmptyDashboard(
-      missingPulse
-        ? 'No pulse yet. Pick 2–12 weeks and run analysis (1–2 minutes).'
-        : detail || 'Could not reach the pulse API.',
-    )
-    if (autoStartIfMissing && missingPulse && !loadInFlight) {
-      try {
-        await triggerRangeRun(selectedRange())
-      } catch {
-        /* status already shown */
+      pulse = painted
+    } else {
+      const missingPulse =
+        detail.includes('No pulse available') ||
+        detail.includes('404') ||
+        detail.toLowerCase().includes('not found')
+      const banner = $('[data-bind="api-status"]')
+      if (banner) {
+        banner.textContent = missingPulse
+          ? 'No pulse yet — starting default 2-week analysis…'
+          : `Could not load pulse (${detail})`
+        banner.classList.remove('hidden')
       }
+      showEmptyDashboard(
+        missingPulse
+          ? 'Starting default 2-week analysis with all themes…'
+          : detail || 'Could not reach the pulse API.',
+      )
+      if (autoStartIfMissing && missingPulse && !loadInFlight) {
+        try {
+          await triggerRangeRun(defaultRange())
+          markDefaultLoadComplete()
+        } catch {
+          /* status already shown */
+        }
+      }
+      pulse = null
     }
-    return null
   }
+
+  // 3) First visit: ensure a real 2-week analysis (themes + quotes + actions) is loaded.
+  if (firstVisit) {
+    await ensureDefaultTwoWeekLoad(pulse)
+  }
+
+  return pulse
 }
 
 async function hydrateHistory() {
@@ -1056,5 +1162,5 @@ async function hydrateHistory() {
 wireWeekFilter()
 wireRunButtons()
 wireEmailButtons()
-hydrateSharedPulse()
+hydrateSharedPulse({ autoStartIfMissing: true })
 hydrateHistory()

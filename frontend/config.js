@@ -26,6 +26,9 @@ export const PULSE_CONFIG = {
   rangeStorageKey: 'pulse_date_range',
   defaultWeeks: 2,
   weekOptions: [2, 4, 6, 8, 10, 12],
+  /** First visit auto-loads this window with full theme analysis. */
+  autoLoadDefaultOnFirstVisit: true,
+  firstVisitStorageKey: 'pulse_default_loaded',
   /** Short timeouts — UI paints fallback immediately; live refresh is best-effort. */
   fetchTimeoutMs: 20_000,
   warmTimeoutMs: 12_000,
