@@ -260,8 +260,12 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       <main class="flex-1 max-w-[1200px] w-full mx-auto px-gutter-md md:px-gutter-xl py-gutter-lg flex flex-col gap-gutter-lg">
         <div>
           <h1 class="font-headline text-display-lg-mobile md:text-headline-lg text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-lg">Quotes board</h1>
-          <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-md">Anonymized verbatim Google Play excerpts. No usernames, emails, or device IDs are ever stored or shown.</p>
+          <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-md">Voice-of-customer lab: sentiment contrast, theme×voice matrix, and highlighted verbatim language — anonymized only.</p>
         </div>
+
+        <section data-bind="quotes-insight" aria-label="Quote insights" class="flex flex-col gap-gutter-md">
+          <p class="font-body text-body-md text-light-on-surface-variant">Loading voice insights…</p>
+        </section>
 
         <!-- Filters Bar -->
         <section aria-label="Quote filters" class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md flex flex-wrap items-center gap-gutter-md">
@@ -290,8 +294,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           </div>
         </section>
 
-        <!-- Quotes Grid -->
-        <section id="quotes-grid" data-bind="quotes-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-gutter-md">
+        <section id="quotes-grid" data-bind="quotes-grid" class="grid grid-cols-1 md:grid-cols-2 gap-gutter-md">
           <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Loading quotes…</p>
         </section>
 

@@ -104,6 +104,18 @@ function persistRange(range) {
   }
 }
 
+function normalizeRange(raw) {
+  if (!raw || typeof raw !== 'object') return null
+  const weeks = Number(raw.weeks ?? raw.mode)
+  if (!WEEK_OPTIONS.includes(weeks)) return null
+  return {
+    mode: String(weeks),
+    weeks,
+    period_start: raw.period_start || isoWeeksAgo(weeks),
+    period_end: raw.period_end || isoToday(),
+  }
+}
+
 function defaultRange() {
   const weeks = Number(PULSE_CONFIG.defaultWeeks) || 2
   return {
@@ -112,6 +124,16 @@ function defaultRange() {
     period_start: isoWeeksAgo(weeks),
     period_end: isoToday(),
   }
+}
+
+/** Preferred window across pages: in-memory → localStorage → default. Never trust HTML chip defaults. */
+function preferredRange() {
+  return (
+    normalizeRange(desiredRange) ||
+    normalizeRange(displayedRange) ||
+    normalizeRange(loadStoredRange()) ||
+    defaultRange()
+  )
 }
 
 function hasCompletedDefaultLoad() {
@@ -183,36 +205,21 @@ function selectedWeeksFromControls() {
   return null
 }
 
-function selectedRange() {
-  const weeksFromUi = selectedWeeksFromControls()
-  const weeks = weeksFromUi ?? Number(PULSE_CONFIG.defaultWeeks)
-  if (WEEK_OPTIONS.includes(weeks)) {
-    return {
-      mode: String(weeks),
-      weeks,
-      period_start: isoWeeksAgo(weeks),
-      period_end: isoToday(),
+function selectedRange({ preferUi = false } = {}) {
+  // Fresh HTML pages always paint 2w as pressed — that must not override the
+  // user's saved window when navigating between tabs.
+  if (preferUi) {
+    const weeksFromUi = selectedWeeksFromControls()
+    if (WEEK_OPTIONS.includes(weeksFromUi)) {
+      return {
+        mode: String(weeksFromUi),
+        weeks: weeksFromUi,
+        period_start: isoWeeksAgo(weeksFromUi),
+        period_end: isoToday(),
+      }
     }
   }
-
-  const stored = loadStoredRange()
-  if (stored?.weeks && WEEK_OPTIONS.includes(Number(stored.weeks))) {
-    const storedWeeks = Number(stored.weeks)
-    return {
-      mode: String(storedWeeks),
-      weeks: storedWeeks,
-      period_start: isoWeeksAgo(storedWeeks),
-      period_end: isoToday(),
-    }
-  }
-
-  const fallback = PULSE_CONFIG.defaultWeeks
-  return {
-    mode: String(fallback),
-    weeks: fallback,
-    period_start: isoWeeksAgo(fallback),
-    period_end: isoToday(),
-  }
+  return preferredRange()
 }
 
 function setLoadStatus(message) {
@@ -299,7 +306,11 @@ function showEmptyDashboard(message) {
   }
   const themesTbody = $('#themes-tbody') || $('[data-bind="themes-tbody"]')
   if (themesTbody) {
-    themesTbody.innerHTML = `<tr><td colspan="4" class="px-gutter-md py-gutter-md font-body text-body-md text-light-on-surface-variant">${escapeHtml(text)}</td></tr>`
+    themesTbody.innerHTML = `<tr><td colspan="5" class="px-gutter-md py-gutter-md font-body text-body-md text-light-on-surface-variant">${escapeHtml(text)}</td></tr>`
+  }
+  const themesRadar = $('[data-bind="themes-radar"]')
+  if (themesRadar) {
+    themesRadar.innerHTML = `<p class="font-body text-body-md text-light-on-surface-variant">${escapeHtml(text)}</p>`
   }
   const quotesGrid = $('#quotes-grid') || $('[data-bind="quotes-grid"]')
   if (quotesGrid) {
@@ -384,6 +395,8 @@ async function triggerRangeRun(
   if (loadInFlight) return null
   loadInFlight = true
   desiredRange = range
+  // Persist immediately so other tabs keep the chosen window even mid-run.
+  persistRange(range)
   // Keep the currently displayed window (chip + metrics + labels) until the
   // matching pulse arrives — then commit everything in one paint.
   restoreDisplayedControls()
@@ -428,7 +441,7 @@ function wireRunButtons() {
   $$('[data-action="run-pulse"]').forEach((el) => {
     el.addEventListener('click', async (event) => {
       event.preventDefault()
-      const range = selectedRange()
+      const range = displayedRange || selectedRange({ preferUi: true })
       const publishDocs = el.dataset.publish === 'true'
       const sendEmail = el.dataset.email === 'true'
       try {
@@ -454,6 +467,7 @@ async function onWeekSelected(weeks) {
     period_end: isoToday(),
   }
   desiredRange = next
+  persistRange(next)
   try {
     await triggerRangeRun(next)
   } catch {
@@ -465,7 +479,8 @@ function wireWeekFilter() {
   const range =
     PULSE_CONFIG.autoLoadDefaultOnFirstVisit && !hasCompletedDefaultLoad()
       ? defaultRange()
-      : selectedRange()
+      : preferredRange()
+  desiredRange = range
   syncRangeControls(range)
   setLoadStatus('Ready')
 
@@ -585,6 +600,80 @@ function posShare(theme) {
 function neuShare(theme) {
   if (theme.neutral_share != null) return Number(theme.neutral_share)
   return 0
+}
+
+function themeMomentum(theme) {
+  const mentions = Number(theme.mention_count) || 0
+  const recent = Number(theme.recent_week_count) || 0
+  if (!mentions) return { ratio: 0, label: 'Quiet', tone: 'neutral' }
+  const ratio = recent / mentions
+  if (ratio >= 0.55) return { ratio, label: 'Heating up', tone: 'hot' }
+  if (ratio <= 0.3) return { ratio, label: 'Cooling', tone: 'cool' }
+  return { ratio, label: 'Steady', tone: 'steady' }
+}
+
+function themePressure(theme) {
+  const volume = Number(theme.mention_count) || 0
+  const neg = negShare(theme)
+  return Math.round(volume * neg * 10) / 10
+}
+
+function momentumToneClass(tone) {
+  if (tone === 'hot') return 'bg-light-error-container text-light-on-error-container'
+  if (tone === 'cool') return 'bg-light-secondary-container text-light-on-secondary-container dark:bg-dark-secondary-container dark:text-dark-on-secondary-container'
+  return 'bg-light-surface-container text-light-on-surface-variant dark:bg-dark-surface-container dark:text-dark-on-surface-variant'
+}
+
+function highlightQuotePhrases(text) {
+  const raw = String(text || '')
+  const terms = [
+    'KYC',
+    'UPI',
+    'withdraw',
+    'deposit',
+    'order',
+    'chart',
+    'lag',
+    'crash',
+    'login',
+    'SIP',
+    'IPO',
+    'support',
+    'refund',
+    'verify',
+    'Aadhaar',
+    'PAN',
+  ]
+  let out = escapeHtml(raw)
+  for (const term of terms) {
+    const re = new RegExp(`\\b(${term})\\b`, 'gi')
+    out = out.replace(re, '<mark class="bg-light-secondary-container/80 dark:bg-dark-secondary-container/80 px-0.5 rounded-sm">$1</mark>')
+  }
+  return out
+}
+
+const ACTION_STATUS_KEY = 'pulse_action_statuses'
+
+function loadActionStatuses() {
+  try {
+    const raw = localStorage.getItem(ACTION_STATUS_KEY)
+    const parsed = raw ? JSON.parse(raw) : {}
+    return parsed && typeof parsed === 'object' ? parsed : {}
+  } catch {
+    return {}
+  }
+}
+
+function saveActionStatuses(map) {
+  try {
+    localStorage.setItem(ACTION_STATUS_KEY, JSON.stringify(map))
+  } catch {
+    /* ignore */
+  }
+}
+
+function actionKey(action) {
+  return `${action.theme_id || 'x'}::${String(action.text || '').slice(0, 80)}`
 }
 
 function formatFriendlyDate(iso) {
@@ -825,27 +914,61 @@ function applyDashboard(pulse) {
       </div>`
   }
 
+  // Compact deep-link strips — full quote/action exploration lives on dedicated tabs.
   const quotesPreview = $('[data-bind="quotes-preview"]')
   if (quotesPreview) {
-    const quotes = (pulse.quotes || []).slice(0, 3)
+    const quotes = pulse.quotes || []
+    const negQ = quotes.filter((q) => ratingBand(q.rating).key === 'negative').length
+    const posQ = quotes.filter((q) => ratingBand(q.rating).key === 'positive').length
+    const spotlight = quotes[0]
     quotesPreview.innerHTML = quotes.length
-      ? quotes.map((q) => renderQuoteCard(q, pulse, { compact: true })).join('')
+      ? `<div class="md:col-span-3 grid grid-cols-1 md:grid-cols-12 gap-gutter-md items-stretch">
+          <a href="./quotes.html" class="md:col-span-8 block p-gutter-md rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest hover:border-light-primary dark:hover:border-dark-primary transition-colors">
+            <p class="font-label text-label-sm text-light-primary dark:text-dark-primary mb-gutter-xs">Voice of customer · spotlight</p>
+            <blockquote class="font-body text-body-lg text-light-on-surface dark:text-dark-on-surface text-pretty">“${escapeHtml(spotlight?.text || '')}”</blockquote>
+            <p class="mt-gutter-sm font-mono text-mono-sm text-light-on-surface-variant">${formatRating(spotlight?.rating)}★ · ${escapeHtml(spotlight?.theme_name || themeNameById(pulse, spotlight?.theme_id) || 'Theme')}</p>
+          </a>
+          <a href="./quotes.html" class="md:col-span-4 flex flex-col justify-between p-gutter-md rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low hover:border-light-primary dark:hover:border-dark-primary transition-colors">
+            <div>
+              <p class="font-headline text-headline-md tabular-nums">${formatNumber(quotes.length)}</p>
+              <p class="font-body text-body-sm text-light-on-surface-variant">curated excerpts on Quotes Board</p>
+            </div>
+            <p class="font-mono text-mono-sm text-light-on-surface-variant">${negQ} critical · ${posQ} praise</p>
+          </a>
+        </div>`
       : `<p class="font-body text-body-md text-light-on-surface-variant">No quotes for this date range.</p>`
   }
 
   const actionsPreview = $('[data-bind="actions-preview"]')
   if (actionsPreview) {
-    const actions = (pulse.actions || []).slice(0, 3)
+    const actions = pulse.actions || []
     const themeById = Object.fromEntries(themes.map((t) => [t.theme_id, t]))
-    actionsPreview.innerHTML = actions.length
-      ? actions
-          .map((action) => renderActionCard(action, pulse, themeById[action.theme_id]))
-          .join('')
+    const ranked = [...actions]
+      .map((action) => {
+        const theme = themeById[action.theme_id]
+        return { action, theme, pressure: theme ? themePressure(theme) : 0 }
+      })
+      .sort((a, b) => b.pressure - a.pressure)
+    const topAction = ranked[0]
+    actionsPreview.innerHTML = topAction
+      ? `<div class="md:col-span-3 grid grid-cols-1 md:grid-cols-12 gap-gutter-md">
+          <a href="./actions.html" class="md:col-span-8 block p-gutter-md rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest hover:border-light-primary dark:hover:border-dark-primary transition-colors">
+            <p class="font-label text-label-sm text-light-primary dark:text-dark-primary mb-gutter-xs">Highest-pressure action</p>
+            <p class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">${escapeHtml(actionTitle(topAction.action.text))}</p>
+            <p class="mt-gutter-sm font-body text-body-sm text-light-on-surface-variant">${escapeHtml(topAction.theme?.name || 'Theme')} · pressure ${formatNumber(topAction.pressure)}</p>
+          </a>
+          <a href="./actions.html" class="md:col-span-4 flex flex-col justify-between p-gutter-md rounded-md bg-light-secondary-container dark:bg-dark-secondary-container text-light-on-secondary-container dark:text-dark-on-secondary-container hover:opacity-95 transition-opacity">
+            <p class="font-headline text-headline-md tabular-nums">${formatNumber(actions.length)}</p>
+            <p class="font-body text-body-sm">prioritized moves on Actions Board →</p>
+          </a>
+        </div>`
       : `<p class="font-body text-body-md text-light-on-surface-variant">No actions for this date range.</p>`
   }
 }
 
 let themesPageState = null
+let quotesPageState = null
+let actionsPageState = null
 
 function applyThemesPage(pulse) {
   const tbody = $('#themes-tbody') || $('[data-bind="themes-tbody"]')
@@ -855,15 +978,60 @@ function applyThemesPage(pulse) {
     themesPageState = {
       pulse,
       themes: [...(pulse.themes || [])].sort(
-        (a, b) => (Number(a.rank) || 99) - (Number(b.rank) || 99),
+        (a, b) => themePressure(b) - themePressure(a),
       ),
       sortWired: false,
     }
   }
 
   const themes = themesPageState.themes
+  const radar = $('[data-bind="themes-radar"]')
+  if (radar) {
+    if (!themes.length) {
+      radar.innerHTML = `<p class="font-body text-body-md text-light-on-surface-variant">No themes for this date range.</p>`
+    } else {
+      const maxMentions = Math.max(...themes.map((t) => Number(t.mention_count) || 0), 1)
+      const hottest = [...themes].sort((a, b) => themeMomentum(b).ratio - themeMomentum(a).ratio)[0]
+      const pressured = [...themes].sort((a, b) => themePressure(b) - themePressure(a))[0]
+      radar.innerHTML = `
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-gutter-md mb-gutter-md">
+          <div class="p-gutter-md rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low">
+            <p class="font-label text-label-sm text-light-on-surface-variant">Pressure leader</p>
+            <p class="font-title text-title-md">${escapeHtml(pressured?.name || '—')}</p>
+            <p class="font-mono text-mono-sm text-light-error">${formatNumber(themePressure(pressured || {}))} pressure · ${Math.round(negShare(pressured || {}) * 100)}% neg</p>
+          </div>
+          <div class="p-gutter-md rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low">
+            <p class="font-label text-label-sm text-light-on-surface-variant">Momentum spike</p>
+            <p class="font-title text-title-md">${escapeHtml(hottest?.name || '—')}</p>
+            <p class="font-mono text-mono-sm">${themeMomentum(hottest || {}).label} · ${formatNumber(hottest?.recent_week_count)} recent-week</p>
+          </div>
+          <div class="p-gutter-md rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low">
+            <p class="font-label text-label-sm text-light-on-surface-variant">Taxonomy coverage</p>
+            <p class="font-title text-title-md">${formatNumber(themes.length)} themes</p>
+            <p class="font-mono text-mono-sm">${formatNumber(pulse.review_count)} reviews in window</p>
+          </div>
+        </div>
+        <div class="flex flex-col gap-gutter-sm" aria-label="Theme volume comparison">
+          ${themes
+            .map((theme) => {
+              const width = Math.max(8, Math.round(((Number(theme.mention_count) || 0) / maxMentions) * 100))
+              const mom = themeMomentum(theme)
+              return `<div class="flex flex-wrap items-center gap-gutter-sm">
+                <span class="w-40 shrink-0 font-label text-label-md truncate" title="${escapeHtml(theme.name || '')}">${escapeHtml(theme.name || '')}</span>
+                <div class="flex-1 min-w-[8rem] h-3 rounded-full bg-light-surface-container dark:bg-dark-surface-container overflow-hidden">
+                  <div class="h-full bg-light-primary dark:bg-dark-primary rounded-full transition-all duration-500" style="width:${width}%"></div>
+                </div>
+                <span class="w-12 text-right font-mono text-mono-sm tabular-nums">${formatNumber(theme.mention_count)}</span>
+                <span class="px-gutter-sm py-0.5 rounded-full font-label text-label-sm ${momentumToneClass(mom.tone)}">${mom.label}</span>
+              </div>`
+            })
+            .join('')}
+        </div>`
+    }
+  }
+
   if (!themes.length) {
-    tbody.innerHTML = `<tr><td colspan="4" class="px-gutter-md py-gutter-md font-body text-body-md text-light-on-surface-variant">No themes for this date range.</td></tr>`
+    tbody.innerHTML = `<tr><td colspan="5" class="px-gutter-md py-gutter-md font-body text-body-md text-light-on-surface-variant">No themes for this date range.</td></tr>`
     return
   }
 
@@ -874,6 +1042,8 @@ function applyThemesPage(pulse) {
     quote: $('#drawer-quote'),
     action: $('#drawer-action'),
     keywords: $('#drawer-keywords'),
+    sentiment: $('#drawer-sentiment'),
+    insight: $('#drawer-insight'),
   }
 
   const quotesByTheme = {}
@@ -892,6 +1062,8 @@ function applyThemesPage(pulse) {
   function fillDrawer(theme) {
     if (!theme || !drawer.title) return
     const negPct = Math.round(negShare(theme) * 100)
+    const mom = themeMomentum(theme)
+    const pressure = themePressure(theme)
     drawer.title.textContent = theme.name || 'Theme'
     if (drawer.volume) {
       drawer.volume.textContent = `${formatNumber(theme.mention_count)} (${formatPct(theme.share)})`
@@ -899,8 +1071,8 @@ function applyThemesPage(pulse) {
     if (drawer.rating) drawer.rating.textContent = `${formatRating(theme.average_rating)}★`
     const quote = (quotesByTheme[theme.theme_id] || [])[0]
     if (drawer.quote) {
-      drawer.quote.textContent = quote
-        ? `“${quote.text}” (${quote.rating != null ? `${formatRating(quote.rating)}★` : '—'})`
+      drawer.quote.innerHTML = quote
+        ? `“${highlightQuotePhrases(quote.text)}” <span class="font-mono text-mono-sm text-light-on-surface-variant">(${quote.rating != null ? `${formatRating(quote.rating)}★` : '—'})</span>`
         : 'No sample quote for this theme in the current window.'
     }
     const action = (actionsByTheme[theme.theme_id] || [])[0]
@@ -911,7 +1083,17 @@ function applyThemesPage(pulse) {
       drawer.keywords.innerHTML = `
         <span class="px-gutter-sm py-0.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container font-mono text-mono-sm">${formatNumber(theme.mention_count)} mentions</span>
         <span class="px-gutter-sm py-0.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container font-mono text-mono-sm">${negPct}% negative</span>
-        <span class="px-gutter-sm py-0.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container font-mono text-mono-sm">${formatNumber(theme.recent_week_count)} recent-week</span>`
+        <span class="px-gutter-sm py-0.5 rounded-full font-mono text-mono-sm ${momentumToneClass(mom.tone)}">${mom.label}</span>
+        <span class="px-gutter-sm py-0.5 rounded-full bg-light-error-container text-light-on-error-container font-mono text-mono-sm">Pressure ${formatNumber(pressure)}</span>`
+    }
+    if (drawer.sentiment) drawer.sentiment.innerHTML = renderSentimentBar(theme)
+    if (drawer.insight) {
+      drawer.insight.textContent =
+        mom.tone === 'hot'
+          ? `${formatNumber(theme.recent_week_count)} of ${formatNumber(theme.mention_count)} mentions landed in the most recent week — this theme is accelerating.`
+          : mom.tone === 'cool'
+            ? `Only ${formatNumber(theme.recent_week_count)} recent-week mentions — volume may be easing versus the full window.`
+            : `Steady mix of recent and earlier-window mentions; watch rating (${formatRating(theme.average_rating)}★) for drift.`
     }
   }
 
@@ -922,17 +1104,19 @@ function applyThemesPage(pulse) {
           ? theme.theme_id === selectedId
           : index === 0
         const negPct = Math.round(negShare(theme) * 100)
+        const mom = themeMomentum(theme)
         return `
       <tr data-theme-id="${escapeHtml(theme.theme_id)}" ${selected ? 'aria-selected="true"' : ''} class="theme-row ${selected ? 'bg-light-surface-container-low dark:bg-dark-surface-container-low' : 'hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low'} cursor-pointer transition-colors duration-state-change">
         <td class="px-gutter-md py-gutter-md">
-          <div class="flex flex-col">
+          <div class="flex flex-col gap-gutter-xs">
             <span class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">${escapeHtml(theme.name || '')}</span>
-            <span class="font-label text-label-sm text-light-primary dark:text-dark-primary">${theme.rank <= 3 ? `Top ${theme.rank} · Highlighted` : `Rank ${theme.rank || index + 1}`}</span>
+            <span class="inline-flex w-fit px-gutter-sm py-0.5 rounded-full font-label text-label-sm ${momentumToneClass(mom.tone)}">${mom.label}</span>
           </div>
         </td>
         <td class="px-gutter-md py-gutter-md font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums">${formatNumber(theme.mention_count)} (${formatPct(theme.share)})</td>
         <td class="px-gutter-md py-gutter-md font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums">${formatRating(theme.average_rating)}★</td>
         <td class="px-gutter-md py-gutter-md font-mono text-mono-md text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">${negPct}%</td>
+        <td class="px-gutter-md py-gutter-md font-mono text-mono-md text-light-error dark:text-dark-error tabular-nums">${formatNumber(themePressure(theme))}</td>
       </tr>`
       })
       .join('')
@@ -957,12 +1141,24 @@ function applyThemesPage(pulse) {
     $$('.sort-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         const sort = btn.dataset.sort
+        $$('.sort-btn').forEach((b) => {
+          b.classList.toggle('bg-light-secondary-container', b === btn)
+          b.classList.toggle('text-light-on-secondary-container', b === btn)
+          b.classList.toggle('bg-light-surface-container-lowest', b !== btn)
+          b.classList.toggle('dark:bg-dark-surface-container-lowest', b !== btn)
+        })
         if (sort === 'rating') {
           themesPageState.themes.sort(
             (a, b) => (Number(b.average_rating) || 0) - (Number(a.average_rating) || 0),
           )
         } else if (sort === 'negatives') {
           themesPageState.themes.sort((a, b) => negShare(b) - negShare(a))
+        } else if (sort === 'momentum') {
+          themesPageState.themes.sort(
+            (a, b) => themeMomentum(b).ratio - themeMomentum(a).ratio,
+          )
+        } else if (sort === 'pressure') {
+          themesPageState.themes.sort((a, b) => themePressure(b) - themePressure(a))
         } else {
           themesPageState.themes.sort(
             (a, b) => (Number(b.mention_count) || 0) - (Number(a.mention_count) || 0),
@@ -984,18 +1180,99 @@ function applyQuotesPage(pulse) {
   const themes = pulse.themes || []
   const quotes = pulse.quotes || []
   const themeFilter = $('#filter-theme')
+  const rewire = !quotesPageState || quotesPageState.pulse !== pulse
+  quotesPageState = { pulse, wired: quotesPageState?.wired && !rewire }
+
   if (themeFilter) {
+    const prev = themeFilter.value || 'all'
     themeFilter.innerHTML = [
       `<option value="all">All themes (${themes.length})</option>`,
       ...themes.map(
         (t) => `<option value="${escapeHtml(t.theme_id)}">${escapeHtml(t.name)}</option>`,
       ),
     ].join('')
+    if ([...themeFilter.options].some((o) => o.value === prev)) themeFilter.value = prev
   }
 
   const periodFilter = $('#filter-period')
   if (periodFilter) {
     periodFilter.innerHTML = `<option value="current">${escapeHtml(windowLabel(pulse))}</option>`
+  }
+
+  const insight = $('[data-bind="quotes-insight"]')
+  if (insight) {
+    const neg = quotes.filter((q) => ratingBand(q.rating).key === 'negative')
+    const pos = quotes.filter((q) => ratingBand(q.rating).key === 'positive')
+    const neu = quotes.filter((q) => ratingBand(q.rating).key === 'neutral')
+    const byTheme = {}
+    for (const q of quotes) {
+      const id = q.theme_id || 'unknown'
+      if (!byTheme[id]) byTheme[id] = { neg: 0, pos: 0, neu: 0, name: q.theme_name || themeNameById(pulse, id) || id }
+      const band = ratingBand(q.rating).key
+      if (band === 'negative') byTheme[id].neg += 1
+      else if (band === 'positive') byTheme[id].pos += 1
+      else byTheme[id].neu += 1
+    }
+    const matrixRows = Object.values(byTheme)
+      .map(
+        (row) => `<tr class="border-b border-light-outline-variant/50">
+          <td class="py-gutter-sm pr-gutter-md font-label text-label-md">${escapeHtml(row.name)}</td>
+          <td class="py-gutter-sm px-gutter-sm font-mono text-mono-sm text-light-error tabular-nums text-center">${row.neg}</td>
+          <td class="py-gutter-sm px-gutter-sm font-mono text-mono-sm text-warning tabular-nums text-center">${row.neu}</td>
+          <td class="py-gutter-sm px-gutter-sm font-mono text-mono-sm text-success tabular-nums text-center">${row.pos}</td>
+        </tr>`,
+      )
+      .join('')
+    const worst = neg[0]
+    const best = pos[0] || quotes.find((q) => Number(q.rating) >= 4)
+    insight.innerHTML = `
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-md">
+        <div class="lg:col-span-4 p-gutter-md rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant">
+          <p class="font-label text-label-sm text-light-on-surface-variant mb-gutter-sm">Sentiment mix</p>
+          <div class="flex items-end gap-gutter-md">
+            <div><p class="font-headline text-headline-md text-light-error tabular-nums">${neg.length}</p><p class="font-mono text-mono-sm">critical</p></div>
+            <div><p class="font-headline text-headline-md text-warning tabular-nums">${neu.length}</p><p class="font-mono text-mono-sm">mixed</p></div>
+            <div><p class="font-headline text-headline-md text-success tabular-nums">${pos.length}</p><p class="font-mono text-mono-sm">praise</p></div>
+          </div>
+        </div>
+        <div class="lg:col-span-4 p-gutter-md rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-error-container/30">
+          <p class="font-label text-label-sm text-light-error mb-gutter-xs">Sharpest complaint</p>
+          <p class="font-body text-body-md text-pretty">“${escapeHtml(worst?.text || 'No critical excerpt in this window.')}”</p>
+        </div>
+        <div class="lg:col-span-4 p-gutter-md rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-success-container/30">
+          <p class="font-label text-label-sm text-success mb-gutter-xs">Brightest praise</p>
+          <p class="font-body text-body-md text-pretty">“${escapeHtml(best?.text || 'No strong praise excerpt yet — run a wider window.')}”</p>
+        </div>
+        <div class="lg:col-span-12 overflow-x-auto">
+          <table class="w-full text-left">
+            <thead>
+              <tr class="border-b border-light-outline-variant">
+                <th class="py-gutter-sm pr-gutter-md font-label text-label-sm text-light-on-surface-variant">Theme × voice</th>
+                <th class="py-gutter-sm px-gutter-sm font-label text-label-sm text-light-on-surface-variant text-center">Critical</th>
+                <th class="py-gutter-sm px-gutter-sm font-label text-label-sm text-light-on-surface-variant text-center">Mixed</th>
+                <th class="py-gutter-sm px-gutter-sm font-label text-label-sm text-light-on-surface-variant text-center">Praise</th>
+              </tr>
+            </thead>
+            <tbody>${matrixRows || `<tr><td colspan="4" class="py-gutter-md text-light-on-surface-variant">No quote matrix yet.</td></tr>`}</tbody>
+          </table>
+        </div>
+      </div>`
+  }
+
+  function renderQuoteStory(quote) {
+    const band = ratingBand(quote.rating)
+    const tone = ratingToneClass(band.key)
+    const stars = '★'.repeat(Math.max(0, Math.min(5, Math.round(Number(quote.rating) || 0))))
+    const themeLabel =
+      quote.theme_name || themeNameById(pulse, quote.theme_id) || 'Unassigned theme'
+    return `
+      <article class="quote-card flex flex-col gap-gutter-md p-gutter-md rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest" data-theme="${escapeHtml(quote.theme_id || '')}" data-rating="${band.key}">
+        <div class="flex items-center justify-between gap-gutter-sm">
+          <span class="font-mono text-mono-sm ${tone} tabular-nums">${stars || '—'} · ${band.label}</span>
+          <a href="./themes.html?theme=${encodeURIComponent(quote.theme_id || '')}" class="font-label text-label-sm text-light-primary dark:text-dark-primary hover:underline">${escapeHtml(themeLabel)}</a>
+        </div>
+        <blockquote class="font-body text-body-lg text-light-on-surface dark:text-dark-on-surface text-pretty leading-relaxed">“${highlightQuotePhrases(quote.text)}”</blockquote>
+      </article>`
   }
 
   function render() {
@@ -1008,29 +1285,28 @@ function applyQuotesPage(pulse) {
       return themeOk && ratingOk
     })
     grid.innerHTML = filtered.length
-      ? filtered.map((q) => renderQuoteCard(q, pulse)).join('')
+      ? filtered.map((q) => renderQuoteStory(q)).join('')
       : ''
     const empty = $('#quotes-empty')
     if (empty) empty.hidden = filtered.length > 0
   }
 
-  grid.innerHTML = quotes.length
-    ? quotes.map((q) => renderQuoteCard(q, pulse)).join('')
-    : ''
-  const empty = $('#quotes-empty')
-  if (empty) empty.hidden = quotes.length > 0
+  render()
 
-  themeFilter?.addEventListener('change', render)
-  $('#filter-rating')?.addEventListener('change', render)
-  $('#reset-filters-btn')?.addEventListener('click', () => {
-    if (themeFilter) themeFilter.value = 'all'
-    const rating = $('#filter-rating')
-    if (rating) rating.value = 'all'
-    render()
-  })
+  if (!quotesPageState.wired) {
+    quotesPageState.wired = true
+    themeFilter?.addEventListener('change', render)
+    $('#filter-rating')?.addEventListener('change', render)
+    $('#reset-filters-btn')?.addEventListener('click', () => {
+      if (themeFilter) themeFilter.value = 'all'
+      const rating = $('#filter-rating')
+      if (rating) rating.value = 'all'
+      render()
+    })
+  }
 
   const wanted = new URLSearchParams(window.location.search).get('theme')
-  if (wanted && themeFilter) {
+  if (wanted && themeFilter && themeFilter.value !== wanted) {
     themeFilter.value = wanted
     render()
   }
@@ -1040,14 +1316,130 @@ function applyActionsPage(pulse) {
   const grid = $('[data-bind="actions-grid"]')
   if (!grid) return
   const actions = pulse.actions || []
-  const themeById = Object.fromEntries((pulse.themes || []).map((t) => [t.theme_id, t]))
-  grid.innerHTML = actions.length
-    ? actions.map((action) => renderActionCard(action, pulse, themeById[action.theme_id])).join('')
+  const themes = pulse.themes || []
+  const themeById = Object.fromEntries(themes.map((t) => [t.theme_id, t]))
+  const statuses = loadActionStatuses()
+  const ranked = actions
+    .map((action, index) => {
+      const theme = themeById[action.theme_id]
+      const pressure = theme ? themePressure(theme) : index
+      const owner = parseOwner(action.text)
+      return { action, theme, pressure, owner, key: actionKey(action) }
+    })
+    .sort((a, b) => b.pressure - a.pressure)
+
+  const board = $('[data-bind="actions-priority"]')
+  if (board) {
+    const maxP = Math.max(...ranked.map((r) => r.pressure), 1)
+    board.innerHTML = ranked.length
+      ? `<div class="flex flex-col gap-gutter-sm">
+          ${ranked
+            .map((row, i) => {
+              const width = Math.max(12, Math.round((row.pressure / maxP) * 100))
+              return `<div class="grid grid-cols-12 items-center gap-gutter-sm">
+                <span class="col-span-1 font-mono text-mono-sm text-light-on-surface-variant">#${i + 1}</span>
+                <span class="col-span-6 md:col-span-5 font-label text-label-md truncate" title="${escapeHtml(actionTitle(row.action.text))}">${escapeHtml(actionTitle(row.action.text))}</span>
+                <div class="col-span-3 h-2.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container overflow-hidden">
+                  <div class="h-full bg-light-error rounded-full" style="width:${width}%"></div>
+                </div>
+                <span class="col-span-2 md:col-span-3 font-mono text-mono-sm text-right tabular-nums">${formatNumber(row.pressure)} · ${escapeHtml(row.owner)}</span>
+              </div>`
+            })
+            .join('')}
+        </div>`
+      : `<p class="font-body text-body-md text-light-on-surface-variant">No actions to prioritize yet.</p>`
+  }
+
+  grid.innerHTML = ranked.length
+    ? ranked
+        .map((row, index) => {
+          const status = statuses[row.key] || 'todo'
+          const impact = row.theme
+            ? `${formatNumber(row.theme.mention_count)} reviews · ${Math.round(negShare(row.theme) * 100)}% neg`
+            : 'Impact TBD'
+          return `
+          <article class="flex flex-col gap-gutter-md p-gutter-md rounded-md border border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest" data-action-key="${escapeHtml(row.key)}">
+            <header class="flex items-start justify-between gap-gutter-sm">
+              <div>
+                <p class="font-mono text-mono-sm text-light-on-surface-variant">Priority ${index + 1} · ${escapeHtml(row.owner)}</p>
+                <h3 class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface">${escapeHtml(actionTitle(row.action.text))}</h3>
+              </div>
+              <span class="px-gutter-sm py-0.5 rounded-full bg-light-error-container text-light-on-error-container font-mono text-mono-sm tabular-nums">${formatNumber(row.pressure)}</span>
+            </header>
+            <p class="font-body text-body-sm text-light-on-surface-variant text-pretty">${escapeHtml(row.action.text || '')}</p>
+            <div class="flex flex-wrap items-center justify-between gap-gutter-sm mt-auto pt-gutter-sm border-t border-light-outline-variant/60">
+              <a href="./themes.html?theme=${encodeURIComponent(row.action.theme_id || '')}" class="font-label text-label-sm text-light-primary dark:text-dark-primary hover:underline">${escapeHtml(row.theme?.name || 'Theme')} · ${escapeHtml(impact)}</a>
+              <label class="flex items-center gap-gutter-xs font-label text-label-sm">
+                <span class="text-light-on-surface-variant">Status</span>
+                <select data-action-status="${escapeHtml(row.key)}" class="rounded border-light-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low font-label text-label-sm">
+                  <option value="todo" ${status === 'todo' ? 'selected' : ''}>To do</option>
+                  <option value="doing" ${status === 'doing' ? 'selected' : ''}>In progress</option>
+                  <option value="done" ${status === 'done' ? 'selected' : ''}>Done</option>
+                  <option value="parked" ${status === 'parked' ? 'selected' : ''}>Parked</option>
+                </select>
+              </label>
+            </div>
+          </article>`
+        })
+        .join('')
     : `<p class="font-body text-body-md text-light-on-surface-variant">No actions for this date range. Apply a range and run the pulse.</p>`
+
+  const lanes = $('[data-bind="actions-lanes"]')
+  if (lanes) {
+    const byOwner = Object.fromEntries(OWNERS.map((o) => [o, []]))
+    for (const row of ranked) {
+      ;(byOwner[row.owner] || byOwner.Product).push(row)
+    }
+    lanes.innerHTML = OWNERS.map((owner) => {
+      const items = byOwner[owner] || []
+      return `<section class="flex flex-col gap-gutter-sm p-gutter-md rounded-md bg-light-surface-container-low dark:bg-dark-surface-container-low min-h-[8rem]">
+        <header class="flex items-center justify-between">
+          <h3 class="font-headline text-headline-sm">${owner}</h3>
+          <span class="font-mono text-mono-sm text-light-on-surface-variant">${items.length}</span>
+        </header>
+        ${
+          items.length
+            ? items
+                .map(
+                  (row) => `<p class="font-body text-body-sm text-pretty border-l-2 border-light-primary pl-gutter-sm">${escapeHtml(actionTitle(row.action.text))}</p>`,
+                )
+                .join('')
+            : `<p class="font-body text-body-sm text-light-on-surface-variant">No ${owner} items this window.</p>`
+        }
+      </section>`
+    }).join('')
+  }
 
   const backlog = $('[data-bind="actions-backlog"]')
   if (backlog) {
-    backlog.innerHTML = `<tr><td colspan="4" class="px-gutter-md py-gutter-md font-body text-body-md text-light-on-surface-variant">Prior backlog is not stored yet — only the latest pulse actions are shown above.</td></tr>`
+    backlog.innerHTML = ranked.length
+      ? ranked
+          .map((row) => {
+            const status = statuses[row.key] || 'todo'
+            return `<tr class="border-b border-light-outline-variant/60">
+              <td class="px-gutter-md py-gutter-md font-body text-body-md">${escapeHtml(row.action.text || '')}</td>
+              <td class="px-gutter-md py-gutter-md font-label text-label-md">${escapeHtml(row.theme?.name || '—')}</td>
+              <td class="px-gutter-md py-gutter-md font-label text-label-md">${escapeHtml(row.owner)}</td>
+              <td class="px-gutter-md py-gutter-md"><span class="px-gutter-sm py-0.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container font-label text-label-sm">${escapeHtml(status)}</span></td>
+            </tr>`
+          })
+          .join('')
+      : `<tr><td colspan="4" class="px-gutter-md py-gutter-md font-body text-body-md text-light-on-surface-variant">No backlog items yet.</td></tr>`
+  }
+
+  if (!actionsPageState) actionsPageState = { pulse, wired: false }
+  actionsPageState.pulse = pulse
+  if (!actionsPageState.wired) {
+    actionsPageState.wired = true
+    grid.addEventListener('change', (event) => {
+      const select = event.target.closest('[data-action-status]')
+      if (!select) return
+      const key = select.getAttribute('data-action-status')
+      const next = loadActionStatuses()
+      next[key] = select.value
+      saveActionStatuses(next)
+      if (displayedPulse) applyActionsPage(displayedPulse)
+    })
   }
 }
 
@@ -1345,9 +1737,9 @@ async function ensureDefaultTwoWeekLoad(pulse) {
 
 async function hydrateSharedPulse({ autoStartIfMissing = false, warm = true, syncFilter } = {}) {
   const firstVisit = PULSE_CONFIG.autoLoadDefaultOnFirstVisit && !hasCompletedDefaultLoad()
-  const bootRange = firstVisit ? defaultRange() : selectedRange()
+  const bootRange = firstVisit ? defaultRange() : preferredRange()
   if (!desiredRange) desiredRange = displayedRange || bootRange
-  // While a run is in flight, never move chips ahead of the painted pulse.
+  // Paint chips from the persisted window before any fetch — never HTML defaults.
   if (!loadInFlight) {
     syncRangeControls(displayedRange || desiredRange || bootRange)
   } else {

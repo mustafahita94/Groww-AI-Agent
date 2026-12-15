@@ -260,20 +260,33 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
       <main class="flex-1 max-w-[1200px] w-full mx-auto px-gutter-md md:px-gutter-xl py-gutter-lg flex flex-col gap-gutter-xl">
         <div>
           <h1 class="font-headline text-display-lg-mobile md:text-headline-lg text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-lg">Actions board</h1>
-          <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-md">Three recommended next steps for this week, plus prior action backlog.</p>
+          <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-md">Decision workspace: pressure-ranked moves, owner swimlanes, and local status tracking — built for triage, not a repeat of the dashboard cards.</p>
         </div>
 
-        <!-- Current Week Recommended Actions (3 Highlighted Cards) -->
         <section class="flex flex-col gap-gutter-md">
-          <h2 class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-md">This week’s 3 recommended actions</h2>
+          <h2 class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">Pressure ranking</h2>
+          <p class="font-body text-body-sm text-light-on-surface-variant">Score = theme volume × negative share. Higher means more users hurting right now.</p>
+          <div data-bind="actions-priority" class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md">
+            <p class="font-body text-body-md text-light-on-surface-variant">Loading priority ranking…</p>
+          </div>
+        </section>
+
+        <section class="flex flex-col gap-gutter-md">
+          <h2 class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">Owner swimlanes</h2>
+          <div data-bind="actions-lanes" class="grid grid-cols-1 md:grid-cols-3 gap-gutter-md">
+            <p class="font-body text-body-md text-light-on-surface-variant">Loading lanes…</p>
+          </div>
+        </section>
+
+        <section class="flex flex-col gap-gutter-md">
+          <h2 class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">Action cards</h2>
           <div data-bind="actions-grid" class="grid grid-cols-1 md:grid-cols-3 gap-gutter-md items-stretch">
             <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Loading actions…</p>
           </div>
         </section>
 
-        <!-- Prior Actions Backlog -->
         <section class="flex flex-col gap-gutter-md">
-          <h2 class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-md">Prior actions backlog</h2>
+          <h2 class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">Working backlog</h2>
           <div class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-md overflow-x-auto">
             <table class="w-full text-left border-collapse">
               <thead class="bg-light-surface-container-low dark:bg-dark-surface-container-low border-b border-light-outline-variant dark:border-dark-outline-variant">

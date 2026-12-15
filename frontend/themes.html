@@ -263,81 +263,82 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         <div class="flex flex-col md:flex-row md:items-end justify-between gap-gutter-md">
           <div>
             <h1 class="font-headline text-display-lg-mobile md:text-headline-lg text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-lg">Themes explorer</h1>
-            <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-md">Fixed 5-theme Groww taxonomy. Click any row to inspect trends, keywords, and quotes.</p>
+            <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-md">Compare pressure, momentum, and sentiment across the Groww taxonomy — not a repeat of the dashboard cards.</p>
           </div>
-          <div class="flex items-center gap-gutter-xs">
+          <div class="flex flex-wrap items-center gap-gutter-xs">
             <span class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-md">Sort by:</span>
-            <button type="button" data-sort="volume" class="sort-btn px-gutter-md py-gutter-xs rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-md">Volume</button>
+            <button type="button" data-sort="pressure" class="sort-btn px-gutter-md py-gutter-xs rounded-full bg-light-secondary-container text-light-on-secondary-container font-label text-label-md">Pressure</button>
+            <button type="button" data-sort="momentum" class="sort-btn px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-label text-label-md">Momentum</button>
+            <button type="button" data-sort="volume" class="sort-btn px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-label text-label-md">Volume</button>
             <button type="button" data-sort="rating" class="sort-btn px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-label text-label-md">Avg rating</button>
             <button type="button" data-sort="negatives" class="sort-btn px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-label text-label-md">Negative %</button>
           </div>
         </div>
 
-        <!-- Split View: 5 Themes Table + Detail Drawer -->
+        <section data-bind="themes-radar" aria-label="Theme pressure and momentum" class="bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-lg">
+          <p class="font-body text-body-md text-light-on-surface-variant">Loading comparative radar…</p>
+        </section>
+
+        <!-- Split View: Themes Table + Detail Drawer -->
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-lg items-start">
-          <!-- Themes Table (7 cols) -->
           <div data-component-id="table-interactive" data-component-type="table" data-component-variant="interactive" class="lg:col-span-7 bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-md overflow-x-auto">
             <table class="w-full text-left border-collapse">
               <thead class="bg-light-surface-container-low dark:bg-dark-surface-container-low border-b border-light-outline-variant dark:border-dark-outline-variant">
                 <tr>
-                  <th scope="col" class="px-gutter-md py-gutter-sm font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-md">Theme</th>
-                  <th scope="col" class="px-gutter-md py-gutter-sm font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-md">Volume</th>
-                  <th scope="col" class="px-gutter-md py-gutter-sm font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-md">Avg ★</th>
-                  <th scope="col" class="px-gutter-md py-gutter-sm font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-md">Neg %</th>
+                  <th scope="col" class="px-gutter-md py-gutter-sm font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Theme</th>
+                  <th scope="col" class="px-gutter-md py-gutter-sm font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Volume</th>
+                  <th scope="col" class="px-gutter-md py-gutter-sm font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Avg ★</th>
+                  <th scope="col" class="px-gutter-md py-gutter-sm font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Neg %</th>
+                  <th scope="col" class="px-gutter-md py-gutter-sm font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Pressure</th>
                 </tr>
               </thead>
               <tbody id="themes-tbody" data-bind="themes-tbody" class="divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
                 <tr>
-                  <td colspan="4" class="px-gutter-md py-gutter-md font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Loading themes…</td>
+                  <td colspan="5" class="px-gutter-md py-gutter-md font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Loading themes…</td>
                 </tr>
               </tbody>
             </table>
           </div>
 
-          <!-- Theme Detail Drawer Panel (5 cols) -->
           <aside id="theme-drawer" aria-label="Theme details" class="lg:col-span-5 bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-lg p-gutter-lg flex flex-col gap-gutter-md">
             <div class="flex items-start justify-between gap-gutter-sm pb-gutter-sm border-b border-light-outline-variant dark:border-dark-outline-variant">
               <div>
-                <span class="font-mono text-mono-sm text-light-primary dark:text-dark-primary" data-design-text-token="mono-sm">THEME DETAIL</span>
-                <h2 id="drawer-title" class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="headline-md">Select a theme</h2>
+                <span class="font-mono text-mono-sm text-light-primary dark:text-dark-primary">THEME DIAGNOSTIC</span>
+                <h2 id="drawer-title" class="font-headline text-headline-md text-light-on-surface dark:text-dark-on-surface">Select a theme</h2>
               </div>
-              <span id="drawer-rating" class="px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container dark:bg-dark-surface-container font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="mono-md">—</span>
+              <span id="drawer-rating" class="px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container dark:bg-dark-surface-container font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums">—</span>
             </div>
 
-            <!-- Volume & Rating Trend -->
             <div class="grid grid-cols-2 gap-gutter-md">
               <div class="p-gutter-sm rounded bg-light-surface-container-low dark:bg-dark-surface-container-low flex flex-col gap-gutter-xs">
-                <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">Window volume</span>
-                <span id="drawer-volume" class="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="headline-sm">—</span>
+                <span class="font-label text-label-sm text-light-on-surface-variant">Window volume</span>
+                <span id="drawer-volume" class="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface tabular-nums">—</span>
               </div>
               <div class="p-gutter-sm rounded bg-light-surface-container-low dark:bg-dark-surface-container-low flex flex-col gap-gutter-xs">
-                <span class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">Avg rating</span>
-                <span class="font-headline text-headline-sm text-light-on-surface dark:text-dark-on-surface tabular-nums" data-design-text-token="headline-sm" id="drawer-rating-copy">From live pulse</span>
+                <span class="font-label text-label-sm text-light-on-surface-variant">Momentum read</span>
+                <span id="drawer-insight" class="font-body text-body-sm text-light-on-surface dark:text-dark-on-surface">Pick a row</span>
               </div>
             </div>
 
-            <!-- Top Keywords -->
+            <div id="drawer-sentiment" class="flex flex-col gap-gutter-xs"></div>
+
             <div class="flex flex-col gap-gutter-xs">
-              <h3 class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-md">Theme stats</h3>
+              <h3 class="font-label text-label-md text-light-on-surface-variant">Signals</h3>
               <div id="drawer-keywords" class="flex flex-wrap gap-gutter-xs">
-                <span class="px-gutter-sm py-0.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container font-mono text-mono-sm text-light-on-surface dark:text-dark-on-surface">Loading…</span>
+                <span class="px-gutter-sm py-0.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container font-mono text-mono-sm">Loading…</span>
               </div>
             </div>
 
-            <!-- Sample Quotes -->
             <div class="flex flex-col gap-gutter-xs">
-              <h3 class="font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-md">Sample anonymized quotes</h3>
-              <blockquote id="drawer-quote" class="p-gutter-sm rounded bg-light-surface-container-low dark:bg-dark-surface-container-low font-body text-body-sm text-light-on-surface dark:text-dark-on-surface text-pretty" data-design-text-token="body-sm">
+              <h3 class="font-label text-label-md text-light-on-surface-variant">Linked voice</h3>
+              <blockquote id="drawer-quote" class="p-gutter-sm rounded bg-light-surface-container-low dark:bg-dark-surface-container-low font-body text-body-sm text-light-on-surface dark:text-dark-on-surface text-pretty">
                 Loading…
               </blockquote>
             </div>
 
-            <!-- Suggested Action -->
             <div class="p-gutter-md rounded bg-light-secondary-container dark:bg-dark-secondary-container text-light-on-secondary-container dark:text-dark-on-secondary-container flex flex-col gap-gutter-xs">
-              <span class="font-label text-label-sm" data-design-text-token="label-sm">SUGGESTED ACTION</span>
-              <p id="drawer-action" class="font-body text-body-md font-medium" data-design-text-token="body-md">
-                Loading…
-              </p>
+              <span class="font-label text-label-sm">LINKED ACTION</span>
+              <p id="drawer-action" class="font-body text-body-md font-medium">Loading…</p>
             </div>
           </aside>
         </div>
