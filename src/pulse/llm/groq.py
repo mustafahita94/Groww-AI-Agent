@@ -21,7 +21,8 @@ DEFAULT_REASONING_EFFORT = "low"
 # Pipeline uses 2 chat calls/run (insights + validate). Keep output budgets lean but
 # high enough that gpt-oss reasoning does not truncate action JSON mid-sentence.
 INSIGHTS_MAX_TOKENS = 700
-VALIDATE_MAX_TOKENS = 280
+# gpt-oss reasoning shares this budget; too low yields empty/truncated JSON.
+VALIDATE_MAX_TOKENS = 500
 DEFAULT_MAX_TOKENS = INSIGHTS_MAX_TOKENS
 
 

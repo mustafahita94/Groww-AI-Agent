@@ -11,6 +11,12 @@ import {
   startRun,
   warmApi,
 } from './api.js'
+import {
+  isoToday as sharedIsoToday,
+  isoWeeksAgo as sharedIsoWeeksAgo,
+  pulseMatchesRange as sharedPulseMatchesRange,
+  runPayloadFromRange as sharedRunPayloadFromRange,
+} from './range-math.js'
 
 const WEEK_OPTIONS = PULSE_CONFIG.weekOptions || [2, 4, 6, 8, 10, 12]
 const RANGE_STORAGE_KEY = PULSE_CONFIG.rangeStorageKey || 'pulse_date_range'
@@ -43,6 +49,12 @@ function commitPulseAndRange(pulse, range, { bannerText } = {}) {
 }
 
 function restoreDisplayedControls() {
+  // While a switch is in flight, keep the chip on the requested window so 2w→4w
+  // does not visually snap back. Metrics still come from displayedPulse.
+  if (loadInFlight && desiredRange) {
+    syncRangeControls(desiredRange)
+    return
+  }
   if (displayedRange) {
     syncRangeControls(displayedRange)
     return
@@ -73,15 +85,11 @@ function escapeHtml(value) {
 }
 
 function isoToday() {
-  return new Date().toISOString().slice(0, 10)
+  return sharedIsoToday()
 }
 
 function isoWeeksAgo(weeks) {
-  const end = new Date()
-  end.setHours(12, 0, 0, 0)
-  const start = new Date(end)
-  start.setDate(start.getDate() - weeks * 7)
-  return start.toISOString().slice(0, 10)
+  return sharedIsoWeeksAgo(weeks)
 }
 
 function loadStoredRange() {
@@ -165,16 +173,10 @@ function pulseHasThemes(pulse) {
 }
 
 function pulseMatchesRange(pulse, range) {
-  if (!pulse || !range) return false
-  const pulseWeeks = Number(pulse.window_weeks)
-  const wantWeeks = Number(range.weeks)
-  if (!Number.isFinite(pulseWeeks) || !Number.isFinite(wantWeeks)) return false
-  if (pulseWeeks !== wantWeeks) return false
-  // Static demo / UI fallback is only valid for the default 2w boot paint.
-  if (isPlaceholderPulse(pulse) && wantWeeks !== Number(PULSE_CONFIG.defaultWeeks)) {
-    return false
-  }
-  return true
+  return sharedPulseMatchesRange(pulse, range, {
+    defaultWeeks: PULSE_CONFIG.defaultWeeks,
+    isPlaceholder: isPlaceholderPulse(pulse),
+  })
 }
 
 function sleep(ms) {
@@ -275,13 +277,14 @@ function runPayloadFromRange(range, extras = {}) {
   const weeks = Number(range.weeks) || Number(PULSE_CONFIG.defaultWeeks)
   // Always send an explicit date window so every chip (2w–12w) uses the same
   // custom-range path and pulse.window_weeks matches the selected chip.
-  return {
-    period_start: range.period_start || isoWeeksAgo(weeks),
-    period_end: range.period_end || isoToday(),
-    publish_docs: false,
-    send_email: false,
-    ...extras,
-  }
+  return sharedRunPayloadFromRange(
+    {
+      weeks,
+      period_start: range.period_start,
+      period_end: range.period_end,
+    },
+    extras,
+  )
 }
 
 function showEmptyDashboard(message) {
@@ -342,7 +345,8 @@ async function pollRun(runId, expectedRange = null) {
               if (expectedRange && !pulseMatchesRange(pulse, expectedRange)) {
                 const msg = `Run finished but latest pulse is still ${pulse?.window_weeks || '—'} wks (wanted ${expectedRange.weeks}). Try Refresh.`
                 setLoadStatus(msg)
-                restoreDisplayedControls()
+                if (expectedRange) syncRangeControls(expectedRange)
+                else restoreDisplayedControls()
                 if (!displayedPulse) showEmptyDashboard(msg)
               } else {
                 // Chip + period + review counts flip together only when data is ready.
@@ -357,16 +361,26 @@ async function pollRun(runId, expectedRange = null) {
             } catch (err) {
               const msg = err.message || 'Could not load the finished analysis'
               setLoadStatus(msg)
-              restoreDisplayedControls()
+              if (expectedRange) syncRangeControls(expectedRange)
+              else restoreDisplayedControls()
               if (!displayedPulse) showEmptyDashboard(msg)
             }
             resolve(true)
           } else {
             const reason = row.reason || 'Run failed'
-            setLoadStatus(reason)
-            restoreDisplayedControls()
+            const weeksLabel = expectedRange?.weeks || 'selected'
+            setLoadStatus(`${weeksLabel}w analysis failed: ${reason}`)
+            // Keep chip on the requested window so the failure is attributable.
+            if (expectedRange) syncRangeControls(expectedRange)
+            else restoreDisplayedControls()
+            const banner = $('[data-bind="api-status"]')
+            if (banner) {
+              banner.textContent = displayedPulse
+                ? `${weeksLabel}w analysis failed — still showing the previous pulse. ${reason}`
+                : `${weeksLabel}w analysis failed: ${reason}`
+              banner.classList.remove('hidden')
+            }
             if (!displayedPulse) showEmptyDashboard(reason)
-            alert(reason)
             resolve(false)
           }
           setWeekControlsBusy(false)
@@ -397,9 +411,9 @@ async function triggerRangeRun(
   desiredRange = range
   // Persist immediately so other tabs keep the chosen window even mid-run.
   persistRange(range)
-  // Keep the currently displayed window (chip + metrics + labels) until the
-  // matching pulse arrives — then commit everything in one paint.
-  restoreDisplayedControls()
+  // Highlight the requested chip immediately (2w→4w must not snap back).
+  // Metrics/labels stay on displayedPulse until the matching pulse commits.
+  syncRangeControls(range)
   setWeekControlsBusy(true)
   setLoadStatus(`Analyzing last ${range.weeks} week${range.weeks === 1 ? '' : 's'}…`)
   const banner = $('[data-bind="api-status"]')
@@ -454,9 +468,15 @@ function wireRunButtons() {
 }
 
 async function onWeekSelected(weeks) {
-  if (!WEEK_OPTIONS.includes(weeks) || loadInFlight) return
+  if (!WEEK_OPTIONS.includes(weeks)) return
+  if (loadInFlight) {
+    setLoadStatus(`Still analyzing ${desiredRange?.weeks || '—'}w — wait for it to finish`)
+    if (desiredRange) syncRangeControls(desiredRange)
+    return
+  }
   // Same window already on screen — nothing to switch.
   if (displayedRange && Number(displayedRange.weeks) === weeks && displayedPulse) {
+    syncRangeControls(displayedRange)
     setLoadStatus('Ready')
     return
   }
@@ -468,6 +488,7 @@ async function onWeekSelected(weeks) {
   }
   desiredRange = next
   persistRange(next)
+  syncRangeControls(next)
   try {
     await triggerRangeRun(next)
   } catch {

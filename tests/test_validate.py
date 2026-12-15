@@ -342,6 +342,8 @@ def test_stubbed_groq_validation_success_and_failure(tmp_path: Path) -> None:
     assert not failed.groq_passed
     assert "Quotes appear rewritten" in failed.failures
 
+    # Unusable / truncated Groq JSON must not block a locally valid pulse
+    # (free-tier 429 / empty gpt-oss content was snapping 4w chips back to 2w).
     unusable = validate_pulse(
         pulse=pulse,
         themed_reviews=themed,
@@ -352,8 +354,9 @@ def test_stubbed_groq_validation_success_and_failure(tmp_path: Path) -> None:
         period_end=period_end,
         client=StubGroq(raw="not-json"),
     )
-    assert not unusable.passed
-    assert any("unusable" in item.lower() for item in unusable.failures)
+    assert unusable.passed
+    assert unusable.local_passed
+    assert not unusable.groq_passed
 
     # Failed validation writes summary only and skips publishable pulse.
     paths = write_artifacts(

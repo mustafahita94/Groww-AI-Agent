@@ -17,6 +17,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
 from pulse.config import MAX_WINDOW_WEEKS, MIN_WINDOW_WEEKS, PROJECT_ROOT, load_config
+from pulse.window import weeks_from_period
 from pulse.env import load_dotenv
 from pulse.mcp.docs import create_mcp_client_from_settings
 from pulse.mcp.gmail import GmailDeliveryError, send_pulse_email
@@ -355,7 +356,7 @@ def start_run(request: RunRequest) -> dict[str, Any]:
                 status_code=400,
                 detail="period_start must be on or before period_end",
             )
-        weeks = max(1, ((period_end - period_start).days + 6) // 7)
+        weeks = weeks_from_period(period_start, period_end)
     else:
         weeks = request.weeks if request.weeks is not None else _default_weeks()
         if weeks < MIN_WINDOW_WEEKS or weeks > MAX_WINDOW_WEEKS:

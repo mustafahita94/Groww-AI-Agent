@@ -314,7 +314,26 @@ def validate_with_groq(
     try:
         raw = client.chat(messages, temperature=0.0, max_tokens=VALIDATE_MAX_TOKENS)
         payload = _extract_json(raw)
-    except (GroqError, ValueError, json.JSONDecodeError, TypeError):
+    except (GroqError, ValueError, json.JSONDecodeError, TypeError) as exc:
+        # Local hard checks already passed. Free-tier Groq often returns 429,
+        # empty content, or truncated JSON from gpt-oss reasoning — do not block
+        # an otherwise valid pulse (this was snapping week chips back to 2w).
+        detail = str(exc).lower()
+        degraded = (
+            isinstance(exc, GroqError)
+            or "unusable" in detail
+            or "empty content" in detail
+            or "max_tokens" in detail
+            or "429" in detail
+            or "rate limit" in detail
+        )
+        if degraded:
+            return ValidationResult(
+                passed=True,
+                failures=[],
+                local_passed=True,
+                groq_passed=False,
+            )
         return ValidationResult(
             passed=False,
             failures=["Groq validation returned unusable output"],

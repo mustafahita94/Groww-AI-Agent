@@ -115,6 +115,38 @@ def test_runs_accepts_custom_period_for_short_windows(client: TestClient, tmp_pa
     assert started["count"] == 1
 
 
+def test_runs_accepts_four_week_chip_period(client: TestClient, tmp_path, monkeypatch) -> None:
+    """Dashboard 4w chip uses Nov 17 → Dec 15 style spans; weeks must stay 4."""
+    from pulse import api as api_mod
+
+    export = tmp_path / "export.csv"
+    export.write_text(
+        "review_id,rating,title,text,reviewed_at,app_version\n"
+        "r1,2,KYC stuck,Account opening is stuck on KYC verification after I submitted PAN details today.,2026-12-10,1.0\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(api_mod, "DEFAULT_EXPORT", export)
+    monkeypatch.setattr(api_mod, "DEMO_EXPORT", export)
+    monkeypatch.setattr(api_mod, "SAMPLE_EXPORT", export)
+    monkeypatch.setattr(api_mod, "_execute_run", lambda *_a, **_k: None)
+
+    response = client.post(
+        "/runs",
+        json={
+            "period_start": "2026-11-17",
+            "period_end": "2026-12-15",
+            "publish_docs": False,
+            "send_email": False,
+        },
+        headers={"X-API-KEY": "test-run-key"},
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["weeks"] == 4
+    assert body["period_start"] == "2026-11-17"
+    assert body["period_end"] == "2026-12-15"
+
+
 def test_deliver_email_requires_api_key(client: TestClient) -> None:
     response = client.post("/deliver/email", json={"dry_run": True})
     assert response.status_code == 401
