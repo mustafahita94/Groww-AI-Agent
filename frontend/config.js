@@ -16,6 +16,11 @@ export const PULSE_CONFIG = {
   rangeStorageKey: 'pulse_date_range',
   defaultWeeks: 2,
   weekOptions: [2, 4, 6, 8, 10, 12],
+  /** Render free tier can take 30–60s+ to wake; allow time before failing. */
+  fetchTimeoutMs: 75_000,
+  /** Extra attempts when the API is cold or briefly unavailable. */
+  fetchRetries: 2,
+  fetchRetryDelayMs: 2_500,
 }
 
 if (typeof window !== 'undefined') {

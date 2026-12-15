@@ -8,6 +8,7 @@ import {
   formatRating,
   sendPulseEmail,
   startRun,
+  warmApi,
 } from './api.js'
 
 const WEEK_OPTIONS = PULSE_CONFIG.weekOptions || [2, 4, 6, 8, 10, 12]
@@ -234,7 +235,7 @@ async function pollRun(runId) {
           if (activeRunId === runId) activeRunId = null
           if (row.status === 'succeeded') {
             setLoadStatus('Updating dashboard…')
-            await hydrateSharedPulse({ autoStartIfMissing: false })
+            await hydrateSharedPulse({ autoStartIfMissing: false, warm: false })
             setLoadStatus('Ready')
             resolve(true)
           } else {
@@ -269,8 +270,10 @@ async function triggerRangeRun(range, { publishDocs = false, sendEmail = false }
   syncRangeControls(range)
   setWeekControlsBusy(true)
   setLoadStatus(`Analyzing last ${range.weeks} week${range.weeks === 1 ? '' : 's'}…`)
-  showEmptyDashboard('Analyzing reviews — themes will appear here shortly.')
+  showEmptyDashboard('Analyzing reviews — this can take 1–2 minutes (LLM + clustering).')
   try {
+    await warmApi({ onStatus: setLoadStatus })
+    setLoadStatus(`Starting analysis (${range.weeks} wks)…`)
     const result = await startRun(
       runPayloadFromRange(range, {
         publish_docs: publishDocs,
@@ -917,8 +920,13 @@ function applyWeeklyPulse(pulse) {
   }
 }
 
-async function hydrateSharedPulse({ autoStartIfMissing = true } = {}) {
+async function hydrateSharedPulse({ autoStartIfMissing = false, warm = true } = {}) {
   try {
+    if (warm) {
+      setLoadStatus('Connecting to API…')
+      await warmApi({ onStatus: setLoadStatus })
+      setLoadStatus('Loading pulse…')
+    }
     const pulse = await fetchLatestPulse()
     const weeks = Number(pulse.window_weeks)
     applyPeriod(pulse, { syncFilter: WEEK_OPTIONS.includes(weeks) })
@@ -931,9 +939,14 @@ async function hydrateSharedPulse({ autoStartIfMissing = true } = {}) {
 
     const banner = $('[data-bind="api-status"]')
     if (banner) {
-      banner.textContent = WEEK_OPTIONS.includes(weeks)
-        ? 'Live data from API'
-        : `Showing latest pulse (${weeks || '—'} wks). Choose 2–12 weeks to refresh.`
+      if (pulse.is_demo_fixture) {
+        banner.textContent =
+          'Demo pulse loaded instantly. Choose 2–12 weeks and run analysis for live data.'
+      } else if (WEEK_OPTIONS.includes(weeks)) {
+        banner.textContent = 'Live data from API'
+      } else {
+        banner.textContent = `Showing latest pulse (${weeks || '—'} wks). Choose 2–12 weeks to refresh.`
+      }
       banner.classList.remove('hidden')
     }
     if (!loadInFlight) setLoadStatus('Ready')
@@ -944,17 +957,28 @@ async function hydrateSharedPulse({ autoStartIfMissing = true } = {}) {
       detail.includes('No pulse available') ||
       detail.includes('404') ||
       detail.toLowerCase().includes('not found')
+    const coldOrUnreachable =
+      !missingPulse &&
+      (detail.toLowerCase().includes('timed out') ||
+        detail.toLowerCase().includes('cold start') ||
+        detail.toLowerCase().includes('waking') ||
+        detail.toLowerCase().includes('failed to fetch') ||
+        detail.toLowerCase().includes('could not reach'))
     const banner = $('[data-bind="api-status"]')
     if (banner) {
       banner.textContent = missingPulse
-        ? 'No pulse yet — starting analysis for the selected week window…'
-        : `Could not load pulse (${detail})`
+        ? 'No pulse yet — pick a week window and click Run analysis.'
+        : coldOrUnreachable
+          ? detail
+          : `Could not load pulse (${detail})`
       banner.classList.remove('hidden')
     }
     showEmptyDashboard(
       missingPulse
-        ? 'No pulse yet. Starting analysis…'
-        : 'Could not reach the pulse API.',
+        ? 'No pulse yet. Pick 2–12 weeks and run analysis (1–2 minutes).'
+        : coldOrUnreachable
+          ? detail
+          : 'Could not reach the pulse API.',
     )
     if (autoStartIfMissing && missingPulse && !loadInFlight) {
       try {

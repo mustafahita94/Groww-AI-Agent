@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
+import shutil
 import threading
+from contextlib import asynccontextmanager
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -23,9 +26,12 @@ from pulse import run_store
 
 load_dotenv(PROJECT_ROOT / ".env")
 
+logger = logging.getLogger(__name__)
+
 OUTPUT_DIR = PROJECT_ROOT / "output"
 DEFAULT_EXPORT = PROJECT_ROOT / "data" / "raw" / "groww_reviews.csv"
 SAMPLE_EXPORT = PROJECT_ROOT / "tests" / "fixtures" / "groww_reviews_sample.csv"
+DEMO_PULSE_FIXTURE = PROJECT_ROOT / "data" / "fixtures" / "pulse_latest.json"
 
 
 def _default_export_path() -> Path:
@@ -149,10 +155,30 @@ def _pulse_from_latest(payload: dict[str, Any]) -> PulsePayload:
     )
 
 
+def _seed_demo_pulse_if_missing() -> bool:
+    """Copy committed demo pulse into output/ so dashboard loads without a full run."""
+    target = OUTPUT_DIR / "pulse_latest.json"
+    if target.exists():
+        return False
+    if not DEMO_PULSE_FIXTURE.exists():
+        return False
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(DEMO_PULSE_FIXTURE, target)
+    logger.info("Seeded demo pulse fixture to %s", target)
+    return True
+
+
+@asynccontextmanager
+async def _lifespan(_app: FastAPI):
+    _seed_demo_pulse_if_missing()
+    yield
+
+
 app = FastAPI(
     title="Groww Weekly Review Pulse API",
     version="0.1.0",
     description="Render backend for the Groww weekly review pulse pipeline",
+    lifespan=_lifespan,
 )
 
 app.add_middleware(
@@ -168,11 +194,15 @@ app.add_middleware(
 def health() -> dict[str, Any]:
     export_exists = _default_export_path().exists()
     latest = OUTPUT_DIR / "pulse_latest.json"
+    if not latest.exists():
+        _seed_demo_pulse_if_missing()
+    payload = _read_json(latest) if latest.exists() else None
     return {
         "ok": True,
         "service": "groww-weekly-review-pulse",
         "export_ready": export_exists,
         "has_latest_pulse": latest.exists(),
+        "demo_fixture": bool(isinstance(payload, dict) and payload.get("is_demo_fixture")),
     }
 
 
@@ -181,6 +211,11 @@ def pulse_latest() -> dict[str, Any]:
     payload = _read_json(OUTPUT_DIR / "pulse_latest.json")
     if isinstance(payload, dict):
         return payload
+
+    if _seed_demo_pulse_if_missing():
+        payload = _read_json(OUTPUT_DIR / "pulse_latest.json")
+        if isinstance(payload, dict):
+            return payload
 
     # Fallback: assemble from existing local artifacts (pre-API runs).
     summary = _read_json(OUTPUT_DIR / "run_summary.json")

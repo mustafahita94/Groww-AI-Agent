@@ -1,7 +1,54 @@
 import { PULSE_CONFIG } from './config.js'
 
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+function isRetryableFetchError(err) {
+  const message = String(err?.message || err || '').toLowerCase()
+  return (
+    message.includes('failed to fetch') ||
+    message.includes('networkerror') ||
+    message.includes('load failed') ||
+    message.includes('aborted') ||
+    message.includes('timeout') ||
+    message.includes('timed out')
+  )
+}
+
+async function fetchWithTimeout(url, options = {}, timeoutMs = PULSE_CONFIG.fetchTimeoutMs) {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  try {
+    return await fetch(url, { ...options, signal: controller.signal })
+  } catch (err) {
+    if (err?.name === 'AbortError') {
+      throw new Error(`Request timed out after ${Math.round(timeoutMs / 1000)}s`)
+    }
+    throw err
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+async function fetchWithRetry(url, options = {}, { timeoutMs, retries, retryDelayMs } = {}) {
+  const maxAttempts = 1 + (retries ?? PULSE_CONFIG.fetchRetries ?? 0)
+  const delayMs = retryDelayMs ?? PULSE_CONFIG.fetchRetryDelayMs ?? 2500
+  let lastError
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      return await fetchWithTimeout(url, options, timeoutMs)
+    } catch (err) {
+      lastError = err
+      if (attempt >= maxAttempts || !isRetryableFetchError(err)) throw err
+      await sleep(delayMs * attempt)
+    }
+  }
+  throw lastError
+}
+
 async function getJson(url) {
-  const response = await fetch(url, {
+  const response = await fetchWithRetry(url, {
     headers: { Accept: 'application/json' },
   })
   if (!response.ok) {
@@ -9,6 +56,29 @@ async function getJson(url) {
     throw new Error(detail || `Request failed (${response.status})`)
   }
   return response.json()
+}
+
+/** Wake a spun-down Render free instance before heavier API calls. */
+export async function warmApi({ onStatus } = {}) {
+  const url = `${PULSE_CONFIG.apiBaseUrl}/health`
+  try {
+    onStatus?.('Waking API…')
+    const response = await fetchWithRetry(
+      url,
+      { headers: { Accept: 'application/json' } },
+      { timeoutMs: PULSE_CONFIG.fetchTimeoutMs },
+    )
+    if (!response.ok) {
+      throw new Error(`Health check failed (${response.status})`)
+    }
+    return response.json()
+  } catch (err) {
+    throw new Error(
+      err.message?.includes('timed out')
+        ? 'API is taking too long to wake (Render cold start). Retry in a minute, or upgrade off the free plan.'
+        : err.message || 'Could not reach pulse API',
+    )
+  }
 }
 
 export async function fetchLatestPulse() {
@@ -29,7 +99,7 @@ export async function fetchRun(id) {
 
 export async function startRun(payload) {
   const body = payload || { weeks: 10, publish_docs: true, send_email: false }
-  const response = await fetch(PULSE_CONFIG.runProxyPath, {
+  const response = await fetchWithRetry(PULSE_CONFIG.runProxyPath, {
     method: 'POST',
     headers: {
       Accept: 'application/json',
@@ -69,14 +139,18 @@ function errorMessageFromBody(err, fallback) {
 }
 
 export async function sendPulseEmail(payload = { dry_run: false }) {
-  const response = await fetch(PULSE_CONFIG.emailProxyPath, {
-    method: 'POST',
-    headers: {
-      Accept: 'application/json',
-      'Content-Type': 'application/json',
+  const response = await fetchWithRetry(
+    PULSE_CONFIG.emailProxyPath,
+    {
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
     },
-    body: JSON.stringify(payload),
-  })
+    { timeoutMs: 90_000 },
+  )
   if (!response.ok) {
     let message = `Email failed (${response.status})`
     try {
@@ -107,6 +181,7 @@ export function formatRating(value) {
 }
 
 window.PulseAPI = {
+  warmApi,
   fetchLatestPulse,
   fetchThemes,
   fetchRuns,

@@ -119,7 +119,9 @@ Implementation notes:
 
 - Service **spins down** after ~15 minutes of idle traffic; first request after idle can take 30–60+ seconds (cold start).
 - Health checks and dashboard loads may need a longer timeout on first hit.
-- For demos, hit `/health` once before showing the UI, or upgrade if cold starts are unacceptable.
+- The UI warms `/health` before loading pulse data and retries on timeout.
+- `render.yaml` includes an optional **keep-alive cron** (`groww-pulse-keepalive`) that pings `/health` every 12 minutes — set `PULSE_API_BASE_URL` on that cron after the first deploy.
+- For demos, hit `/health` once before showing the UI, or **upgrade to Starter** if cold starts are unacceptable.
 
 ### 3.3 Render environment variables
 
@@ -153,7 +155,7 @@ Pick one approach:
 
 **Recommendation for course/demo:** start with **B** (fetch on run) or **A** (fixture), then harden later.
 
-**Persistence note:** On free Web Services, the filesystem is **ephemeral** — artifacts under `output/` may disappear on redeploy/restart. Prefer re-running the pipeline for demos, or add a Render Disk / external store if you need durable history.
+**Persistence note:** On free Web Services, the filesystem is **ephemeral** — artifacts under `output/` may disappear on redeploy/restart. The API **auto-seeds** `data/fixtures/pulse_latest.json` into `output/` on boot so the dashboard loads instantly after redeploy; click **Run analysis** for live LLM data. For durable live history, add a Render Disk / external store.
 
 ### 3.5 Optional: Render Cron Job
 

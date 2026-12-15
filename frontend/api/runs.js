@@ -58,6 +58,16 @@ export default async function handler(req, res) {
   }
 
   try {
+    // Wake Render free-tier instances before POST /runs (cold start can exceed 30s).
+    try {
+      await fetch(`${base}/health`, {
+        headers: { Accept: 'application/json' },
+        signal: AbortSignal.timeout(55_000),
+      })
+    } catch {
+      /* continue — /runs may still succeed once the instance is up */
+    }
+
     const upstream = await fetch(`${base}/runs`, {
       method: 'POST',
       headers: {
@@ -66,14 +76,25 @@ export default async function handler(req, res) {
         'X-API-KEY': apiKey,
       },
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout(55_000),
     })
     const text = await upstream.text()
     res.statusCode = upstream.status
     res.setHeader('Content-Type', 'application/json')
     return res.end(text || JSON.stringify({ ok: upstream.ok }))
   } catch (err) {
-    res.statusCode = 502
+    const timedOut =
+      err?.name === 'TimeoutError' ||
+      err?.name === 'AbortError' ||
+      String(err?.message || '').toLowerCase().includes('abort')
+    res.statusCode = timedOut ? 504 : 502
     res.setHeader('Content-Type', 'application/json')
-    return res.end(JSON.stringify({ error: err.message || 'Upstream request failed' }))
+    return res.end(
+      JSON.stringify({
+        error: timedOut
+          ? 'Pulse API timed out while waking (Render cold start). Retry once, or upgrade the Render plan / add a keep-alive ping.'
+          : err.message || 'Upstream request failed',
+      }),
+    )
   }
 }

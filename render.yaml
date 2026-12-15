@@ -33,3 +33,18 @@ services:
         sync: false
       - key: CORS_ORIGINS
         sync: false
+
+  # Keeps the free web service from sleeping (~15 min idle). Uses the public URL.
+  # After first deploy, set PULSE_API_BASE_URL on this cron to https://YOUR-SERVICE.onrender.com
+  - type: cron
+    name: groww-pulse-keepalive
+    runtime: python
+    plan: free
+    schedule: "*/12 * * * *"
+    buildCommand: "true"
+    startCommand: python -c "import os,urllib.request; u=os.environ['PULSE_API_BASE_URL'].rstrip('/')+'/health'; urllib.request.urlopen(u, timeout=50); print(u, 'ok')"
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.8"
+      - key: PULSE_API_BASE_URL
+        sync: false

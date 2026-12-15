@@ -46,6 +46,18 @@ def test_pulse_latest_or_404(client: TestClient) -> None:
     assert response.status_code in {200, 404}
 
 
+def test_pulse_latest_seeds_demo_fixture(client: TestClient, tmp_path, monkeypatch) -> None:
+    from pulse import api as api_mod
+
+    monkeypatch.setattr(api_mod, "OUTPUT_DIR", tmp_path)
+    response = client.get("/pulse/latest")
+    assert response.status_code == 200
+    body = response.json()
+    assert body.get("is_demo_fixture") is True
+    assert body.get("review_count", 0) > 0
+    assert (tmp_path / "pulse_latest.json").exists()
+
+
 def test_deliver_email_requires_api_key(client: TestClient) -> None:
     response = client.post("/deliver/email", json={"dry_run": True})
     assert response.status_code == 401
