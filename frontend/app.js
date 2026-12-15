@@ -210,18 +210,37 @@ function syncRangeControls(range) {
 }
 
 function runPayloadFromRange(range, extras = {}) {
+  const weeks = Number(range.weeks)
   // Presets under 8 weeks must use an explicit date window (API weeks band is 8–12).
-  if (SHORT_WEEK_PRESETS.has(Number(range.weeks)) || range.period_start) {
+  if (SHORT_WEEK_PRESETS.has(weeks)) {
     return {
-      period_start: range.period_start || isoWeeksAgo(range.weeks || PULSE_CONFIG.defaultWeeks),
+      period_start: range.period_start || isoWeeksAgo(weeks || PULSE_CONFIG.defaultWeeks),
       period_end: range.period_end || isoToday(),
       publish_docs: false,
       send_email: false,
       ...extras,
     }
   }
+  // 8–12 week presets: send weeks only (avoid custom-date path stealing the chip label).
+  if (WEEK_OPTIONS.includes(weeks) && weeks >= 8) {
+    return {
+      weeks,
+      publish_docs: false,
+      send_email: false,
+      ...extras,
+    }
+  }
+  if (range.period_start && range.period_end) {
+    return {
+      period_start: range.period_start,
+      period_end: range.period_end,
+      publish_docs: false,
+      send_email: false,
+      ...extras,
+    }
+  }
   return {
-    weeks: range.weeks,
+    weeks: weeks || PULSE_CONFIG.defaultWeeks,
     publish_docs: false,
     send_email: false,
     ...extras,
@@ -262,7 +281,7 @@ function showEmptyDashboard(message) {
   }
 }
 
-async function pollRun(runId) {
+async function pollRun(runId, expectedRange = null) {
   activeRunId = runId
   let attempts = 0
   return new Promise((resolve) => {
@@ -275,7 +294,17 @@ async function pollRun(runId) {
           if (activeRunId === runId) activeRunId = null
           if (row.status === 'succeeded') {
             setLoadStatus('Updating dashboard…')
-            await hydrateSharedPulse({ autoStartIfMissing: false, warm: false })
+            // Keep the chip on the window the user asked for while we refresh.
+            if (expectedRange) syncRangeControls(expectedRange)
+            await hydrateSharedPulse({
+              autoStartIfMissing: false,
+              warm: false,
+              syncFilter: Boolean(expectedRange),
+            })
+            if (expectedRange) {
+              syncRangeControls(expectedRange)
+              persistRange(expectedRange)
+            }
             setLoadStatus('Ready')
             resolve(true)
           } else {
@@ -326,7 +355,7 @@ async function triggerRangeRun(
       }),
     )
     setLoadStatus('Running pipeline…')
-    await pollRun(result.id)
+    await pollRun(result.id, range)
     return result
   } catch (err) {
     const message = err.message || 'Could not start analysis'
@@ -362,7 +391,10 @@ async function onWeekSelected(weeks) {
     period_start: isoWeeksAgo(weeks),
     period_end: isoToday(),
   }
+  // Paint the chip immediately and persist before any await, so a stale
+  // /pulse/latest refresh cannot snap the UI back to an older window.
   syncRangeControls(next)
+  persistRange(next)
   try {
     await triggerRangeRun(next)
   } catch {
@@ -523,7 +555,9 @@ function applyPeriod(pulse, { syncFilter = true } = {}) {
     el.textContent = period
   })
 
-  if (syncFilter && pulse.period_start && pulse.period_end) {
+  // Never steal the chip selection while a user-triggered analysis is running,
+  // or when a stale /pulse/latest refresh finishes after the user already picked another window.
+  if (syncFilter && !loadInFlight && pulse.period_start && pulse.period_end) {
     const weeks = Number(pulse.window_weeks)
     if (WEEK_OPTIONS.includes(weeks)) {
       const next = {
@@ -535,7 +569,6 @@ function applyPeriod(pulse, { syncFilter = true } = {}) {
       syncRangeControls(next)
       persistRange(next)
     }
-    // Keep the user's selected preset when the pulse window doesn't match 1/2/4 exactly.
   }
 
   const synced = pulse.period_end ? `Period end: ${pulse.period_end}` : 'No live pulse yet'
@@ -632,7 +665,9 @@ function renderActionCard(action, pulse, theme) {
 
 function applyDashboard(pulse) {
   if (!pulse) return
-  applyPeriod(pulse)
+  // Period/chip sync is owned by applyPulseToPage → applyPeriod(syncFilter).
+  // Do not re-sync here or a background /pulse/latest refresh will overwrite the chip the user just clicked.
+  applyPeriod(pulse, { syncFilter: false })
 
   const reviewCount = Number(pulse.review_count) || 0
   const negative = Number(pulse.negative_review_count) || 0
@@ -1034,10 +1069,12 @@ async function ensureDefaultTwoWeekLoad(pulse) {
   }
 }
 
-async function hydrateSharedPulse({ autoStartIfMissing = false, warm = true } = {}) {
+async function hydrateSharedPulse({ autoStartIfMissing = false, warm = true, syncFilter } = {}) {
   const firstVisit = PULSE_CONFIG.autoLoadDefaultOnFirstVisit && !hasCompletedDefaultLoad()
-  const bootRange = firstVisit ? defaultRange() : selectedRange()
-  syncRangeControls(bootRange)
+  if (!loadInFlight) {
+    const bootRange = firstVisit ? defaultRange() : selectedRange()
+    syncRangeControls(bootRange)
+  }
 
   // 1) Paint instantly from static 2-week fallback so themes are never empty on first open.
   let painted = null
@@ -1063,9 +1100,11 @@ async function hydrateSharedPulse({ autoStartIfMissing = false, warm = true } = 
     }
     setLoadStatus(painted ? 'Refreshing live data…' : 'Loading pulse…')
     pulse = await fetchLatestPulse({ allowFallback: !painted })
-    applyPulseToPage(pulse, {
-      syncFilter: !firstVisit && !isPlaceholderPulse(pulse),
-    })
+    // If the user already picked another window, keep their chip — don't snap back to stale latest.
+    const allowSync =
+      syncFilter ??
+      (!loadInFlight && !firstVisit && !isPlaceholderPulse(pulse))
+    applyPulseToPage(pulse, { syncFilter: allowSync })
     if (!loadInFlight) setLoadStatus('Ready')
   } catch (err) {
     const detail = String(err.message || '')
