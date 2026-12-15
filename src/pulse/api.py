@@ -30,14 +30,17 @@ logger = logging.getLogger(__name__)
 
 OUTPUT_DIR = PROJECT_ROOT / "output"
 DEFAULT_EXPORT = PROJECT_ROOT / "data" / "raw" / "groww_reviews.csv"
+DEMO_EXPORT = PROJECT_ROOT / "data" / "fixtures" / "groww_reviews_demo.csv"
 SAMPLE_EXPORT = PROJECT_ROOT / "tests" / "fixtures" / "groww_reviews_sample.csv"
 DEMO_PULSE_FIXTURE = PROJECT_ROOT / "data" / "fixtures" / "pulse_latest.json"
 
 
 def _default_export_path() -> Path:
-    """Prefer the real export; fall back to committed sample for hosted demos."""
+    """Prefer the real export; then the committed demo CSV; then the tiny sample."""
     if DEFAULT_EXPORT.exists():
         return DEFAULT_EXPORT
+    if DEMO_EXPORT.exists():
+        return DEMO_EXPORT
     return SAMPLE_EXPORT
 
 

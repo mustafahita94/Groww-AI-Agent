@@ -16,11 +16,11 @@ const WEEK_OPTIONS = PULSE_CONFIG.weekOptions || [2, 4, 6, 8, 10, 12]
 const RANGE_STORAGE_KEY = PULSE_CONFIG.rangeStorageKey || 'pulse_date_range'
 const FIRST_VISIT_KEY = PULSE_CONFIG.firstVisitStorageKey || 'pulse_default_loaded'
 const OWNERS = ['Product', 'Growth', 'Support']
-// API preset `weeks` only accepts 8–12; shorter windows use explicit dates.
-const SHORT_WEEK_PRESETS = new Set(WEEK_OPTIONS.filter((w) => w < 8))
 
 let activeRunId = null
 let loadInFlight = false
+/** Last window the user asked for — dashboard metrics must match this. */
+let desiredRange = null
 
 function $(selector, root = document) {
   return root.querySelector(selector)
@@ -112,6 +112,33 @@ function matchesDefaultWindow(pulse) {
 
 function pulseHasThemes(pulse) {
   return Array.isArray(pulse?.themes) && pulse.themes.length > 0
+}
+
+function pulseMatchesRange(pulse, range) {
+  if (!pulse || !range) return false
+  const pulseWeeks = Number(pulse.window_weeks)
+  const wantWeeks = Number(range.weeks)
+  if (!Number.isFinite(pulseWeeks) || !Number.isFinite(wantWeeks)) return false
+  if (pulseWeeks !== wantWeeks) return false
+  // Static demo / UI fallback is only valid for the default 2w boot paint.
+  if (isPlaceholderPulse(pulse) && wantWeeks !== Number(PULSE_CONFIG.defaultWeeks)) {
+    return false
+  }
+  return true
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+async function fetchPulseMatchingRange(range, { attempts = 6, delayMs = 1500 } = {}) {
+  let last = null
+  for (let i = 0; i < attempts; i += 1) {
+    last = await fetchLatestPulse({ allowFallback: false })
+    if (pulseMatchesRange(last, range)) return last
+    if (i < attempts - 1) await sleep(delayMs)
+  }
+  return last
 }
 
 function selectedWeeksFromControls() {
@@ -210,37 +237,12 @@ function syncRangeControls(range) {
 }
 
 function runPayloadFromRange(range, extras = {}) {
-  const weeks = Number(range.weeks)
-  // Presets under 8 weeks must use an explicit date window (API weeks band is 8–12).
-  if (SHORT_WEEK_PRESETS.has(weeks)) {
-    return {
-      period_start: range.period_start || isoWeeksAgo(weeks || PULSE_CONFIG.defaultWeeks),
-      period_end: range.period_end || isoToday(),
-      publish_docs: false,
-      send_email: false,
-      ...extras,
-    }
-  }
-  // 8–12 week presets: send weeks only (avoid custom-date path stealing the chip label).
-  if (WEEK_OPTIONS.includes(weeks) && weeks >= 8) {
-    return {
-      weeks,
-      publish_docs: false,
-      send_email: false,
-      ...extras,
-    }
-  }
-  if (range.period_start && range.period_end) {
-    return {
-      period_start: range.period_start,
-      period_end: range.period_end,
-      publish_docs: false,
-      send_email: false,
-      ...extras,
-    }
-  }
+  const weeks = Number(range.weeks) || Number(PULSE_CONFIG.defaultWeeks)
+  // Always send an explicit date window so every chip (2w–12w) uses the same
+  // custom-range path and pulse.window_weeks matches the selected chip.
   return {
-    weeks: weeks || PULSE_CONFIG.defaultWeeks,
+    period_start: range.period_start || isoWeeksAgo(weeks),
+    period_end: range.period_end || isoToday(),
     publish_docs: false,
     send_email: false,
     ...extras,
@@ -294,18 +296,34 @@ async function pollRun(runId, expectedRange = null) {
           if (activeRunId === runId) activeRunId = null
           if (row.status === 'succeeded') {
             setLoadStatus('Updating dashboard…')
-            // Keep the chip on the window the user asked for while we refresh.
-            if (expectedRange) syncRangeControls(expectedRange)
-            await hydrateSharedPulse({
-              autoStartIfMissing: false,
-              warm: false,
-              syncFilter: Boolean(expectedRange),
-            })
             if (expectedRange) {
+              desiredRange = expectedRange
               syncRangeControls(expectedRange)
               persistRange(expectedRange)
             }
-            setLoadStatus('Ready')
+            try {
+              const pulse = expectedRange
+                ? await fetchPulseMatchingRange(expectedRange)
+                : await fetchLatestPulse({ allowFallback: false })
+              if (expectedRange && !pulseMatchesRange(pulse, expectedRange)) {
+                const msg = `Run finished but latest pulse is still ${pulse?.window_weeks || '—'} wks (wanted ${expectedRange.weeks}). Try Refresh.`
+                setLoadStatus(msg)
+                showEmptyDashboard(msg)
+                syncRangeControls(expectedRange)
+              } else {
+                applyPulseToPage(pulse, {
+                  bannerText: `Live ${pulse.window_weeks}-week analysis (${formatNumber(pulse.review_count)} reviews)`,
+                  syncFilter: false,
+                })
+                if (expectedRange) syncRangeControls(expectedRange)
+                setLoadStatus('Ready')
+              }
+            } catch (err) {
+              const msg = err.message || 'Could not load the finished analysis'
+              setLoadStatus(msg)
+              showEmptyDashboard(msg)
+              if (expectedRange) syncRangeControls(expectedRange)
+            }
             resolve(true)
           } else {
             const reason = row.reason || 'Run failed'
@@ -338,12 +356,26 @@ async function triggerRangeRun(
 ) {
   if (loadInFlight) return null
   loadInFlight = true
+  desiredRange = range
   persistRange(range)
   syncRangeControls(range)
   setWeekControlsBusy(true)
   setLoadStatus(`Analyzing last ${range.weeks} week${range.weeks === 1 ? '' : 's'}…`)
+  // Paint the selected window on the period chip immediately so UI never
+  // keeps a stale "2-wk window" label while a longer analysis runs.
+  applyPeriod(
+    {
+      period_start: range.period_start,
+      period_end: range.period_end,
+      window_weeks: range.weeks,
+    },
+    { syncFilter: false },
+  )
+  setText('[data-bind="window-label"]', `${range.weeks}-wk window`)
   if (clearDashboard) {
-    showEmptyDashboard('Analyzing reviews — this can take 1–2 minutes (LLM + clustering).')
+    showEmptyDashboard(
+      `Analyzing last ${range.weeks} weeks — this can take 1–2 minutes (LLM + clustering).`,
+    )
   }
   try {
     warmApi({ onStatus: setLoadStatus }).catch(() => {})
@@ -393,6 +425,7 @@ async function onWeekSelected(weeks) {
   }
   // Paint the chip immediately and persist before any await, so a stale
   // /pulse/latest refresh cannot snap the UI back to an older window.
+  desiredRange = next
   syncRangeControls(next)
   persistRange(next)
   try {
@@ -1071,25 +1104,46 @@ async function ensureDefaultTwoWeekLoad(pulse) {
 
 async function hydrateSharedPulse({ autoStartIfMissing = false, warm = true, syncFilter } = {}) {
   const firstVisit = PULSE_CONFIG.autoLoadDefaultOnFirstVisit && !hasCompletedDefaultLoad()
+  const bootRange = firstVisit ? defaultRange() : selectedRange()
+  if (!desiredRange) desiredRange = bootRange
   if (!loadInFlight) {
-    const bootRange = firstVisit ? defaultRange() : selectedRange()
-    syncRangeControls(bootRange)
+    syncRangeControls(desiredRange || bootRange)
   }
 
-  // 1) Paint instantly from static 2-week fallback so themes are never empty on first open.
+  const targetRange = desiredRange || bootRange
+  const wantDefault =
+    Number(targetRange?.weeks) === Number(PULSE_CONFIG.defaultWeeks)
+
+  // 1) Paint instant fallback ONLY when the user wants the default 2w window.
+  //    Never overlay 2w demo metrics on top of a 4w/8w chip selection.
   let painted = null
-  try {
-    setLoadStatus('Loading…')
-    painted = await fetchFallbackPulse()
-    applyPulseToPage(painted, {
-      bannerText: firstVisit
-        ? `Default ${PULSE_CONFIG.defaultWeeks}-week themes loaded — confirming live analysis…`
-        : 'Showing instant pulse — refreshing from API in the background…',
-      syncFilter: false,
-    })
-    if (!loadInFlight) setLoadStatus('Ready')
-  } catch {
-    /* rare: missing public file */
+  if (wantDefault || firstVisit) {
+    try {
+      setLoadStatus('Loading…')
+      painted = await fetchFallbackPulse()
+      applyPulseToPage(painted, {
+        bannerText: firstVisit
+          ? `Default ${PULSE_CONFIG.defaultWeeks}-week themes loaded — confirming live analysis…`
+          : 'Showing instant pulse — refreshing from API in the background…',
+        syncFilter: false,
+      })
+      syncRangeControls(targetRange)
+      if (!loadInFlight) setLoadStatus('Ready')
+    } catch {
+      /* rare: missing public file */
+    }
+  } else {
+    setLoadStatus(`Loading ${targetRange.weeks}-week pulse…`)
+    applyPeriod(
+      {
+        period_start: targetRange.period_start,
+        period_end: targetRange.period_end,
+        window_weeks: targetRange.weeks,
+      },
+      { syncFilter: false },
+    )
+    setText('[data-bind="window-label"]', `${targetRange.weeks}-wk window`)
+    showEmptyDashboard(`Loading ${targetRange.weeks}-week analysis…`)
   }
 
   // 2) Best-effort live refresh (same-origin proxy → Render). Never blocks first paint.
@@ -1098,22 +1152,45 @@ async function hydrateSharedPulse({ autoStartIfMissing = false, warm = true, syn
     if (warm) {
       warmApi({ onStatus: () => {} }).catch(() => {})
     }
-    setLoadStatus(painted ? 'Refreshing live data…' : 'Loading pulse…')
-    pulse = await fetchLatestPulse({ allowFallback: !painted })
-    // If the user already picked another window, keep their chip — don't snap back to stale latest.
-    const allowSync =
-      syncFilter ??
-      (!loadInFlight && !firstVisit && !isPlaceholderPulse(pulse))
-    applyPulseToPage(pulse, { syncFilter: allowSync })
-    if (!loadInFlight) setLoadStatus('Ready')
+    setLoadStatus(painted ? 'Refreshing live data…' : `Loading ${targetRange.weeks}-week pulse…`)
+    pulse = await fetchLatestPulse({ allowFallback: false })
+
+    if (pulseMatchesRange(pulse, targetRange)) {
+      const allowSync =
+        syncFilter ?? (!loadInFlight && !firstVisit && !isPlaceholderPulse(pulse))
+      applyPulseToPage(pulse, {
+        bannerText: isPlaceholderPulse(pulse)
+          ? undefined
+          : `Live ${pulse.window_weeks}-week analysis (${formatNumber(pulse.review_count)} reviews)`,
+        syncFilter: allowSync,
+      })
+      syncRangeControls(targetRange)
+      if (!loadInFlight) setLoadStatus('Ready')
+    } else if (!loadInFlight) {
+      // Latest pulse is a different window than the chip — run analysis for the chip.
+      const banner = $('[data-bind="api-status"]')
+      if (banner) {
+        banner.textContent = `Latest pulse is ${pulse.window_weeks || '—'} wks — starting ${targetRange.weeks}-week analysis…`
+        banner.classList.remove('hidden')
+      }
+      showEmptyDashboard(`Starting ${targetRange.weeks}-week analysis so metrics match the selected window…`)
+      if (autoStartIfMissing) {
+        try {
+          await triggerRangeRun(targetRange)
+        } catch {
+          /* status already shown */
+        }
+      }
+    }
   } catch (err) {
     const detail = String(err.message || '')
-    if (painted) {
+    if (painted && wantDefault) {
       applyPulseToPage(painted, {
         bannerText:
           'API unreachable right now — showing default 2-week pulse. Live analysis will retry when the API is warm.',
         syncFilter: false,
       })
+      syncRangeControls(targetRange)
       if (!loadInFlight) setLoadStatus('Ready (demo)')
       pulse = painted
     } else {
@@ -1124,19 +1201,19 @@ async function hydrateSharedPulse({ autoStartIfMissing = false, warm = true, syn
       const banner = $('[data-bind="api-status"]')
       if (banner) {
         banner.textContent = missingPulse
-          ? 'No pulse yet — starting default 2-week analysis…'
+          ? `No pulse yet — starting ${targetRange.weeks}-week analysis…`
           : `Could not load pulse (${detail})`
         banner.classList.remove('hidden')
       }
       showEmptyDashboard(
         missingPulse
-          ? 'Starting default 2-week analysis with all themes…'
+          ? `Starting ${targetRange.weeks}-week analysis with all themes…`
           : detail || 'Could not reach the pulse API.',
       )
-      if (autoStartIfMissing && missingPulse && !loadInFlight) {
+      if (autoStartIfMissing && !loadInFlight) {
         try {
-          await triggerRangeRun(defaultRange())
-          markDefaultLoadComplete()
+          await triggerRangeRun(targetRange)
+          if (firstVisit) markDefaultLoadComplete()
         } catch {
           /* status already shown */
         }
@@ -1146,7 +1223,7 @@ async function hydrateSharedPulse({ autoStartIfMissing = false, warm = true, syn
   }
 
   // 3) First visit: ensure a real 2-week analysis (themes + quotes + actions) is loaded.
-  if (firstVisit) {
+  if (firstVisit && !loadInFlight) {
     await ensureDefaultTwoWeekLoad(pulse)
   }
 

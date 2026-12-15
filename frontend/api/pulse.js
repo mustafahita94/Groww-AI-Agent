@@ -37,7 +37,8 @@ export default async function handler(req, res) {
     const text = await upstream.text()
     res.statusCode = upstream.status
     res.setHeader('Content-Type', 'application/json')
-    res.setHeader('Cache-Control', 'public, s-maxage=30, stale-while-revalidate=120')
+    // Never cache pulse JSON — week-window switches must not re-serve a stale 2w payload.
+    res.setHeader('Cache-Control', 'no-store, max-age=0')
     return res.end(text || JSON.stringify({ error: 'Empty upstream response' }))
   } catch (err) {
     const timedOut =
