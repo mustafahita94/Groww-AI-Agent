@@ -97,14 +97,14 @@ https://mcp-server-git-main-mustafahita94.vercel.app/mcp
 
 Tools used: `update_google_doc`, `send_email`.
 
-## Deploy (Vercel UI + Railway API)
+## Deploy (Vercel UI + Render API)
 
 See `deployment-plan.md` for the full plan. Code support:
 
 | Piece | Path |
 | --- | --- |
 | FastAPI backend | `src/pulse/api.py` |
-| Railway start | `railway.toml` / `Procfile` |
+| Render Blueprint | `render.yaml` / `Procfile` |
 | Frontend | `frontend/` |
 | Vercel run proxy | `frontend/api/runs.js` |
 
@@ -129,4 +129,4 @@ npm install
 npm run dev
 ```
 
-`VITE_API_BASE_URL` points at the Railway/local API. Browser run triggers go to `/api/runs` (Vite proxies locally; Vercel serverless proxies in production) so `RUN_API_KEY` never ships to the client.
+`VITE_API_BASE_URL` points at the Render/local API. Browser run triggers go to `/api/runs` (Vite proxies locally; Vercel serverless proxies in production) so `RUN_API_KEY` never ships to the client.

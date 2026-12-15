@@ -3,8 +3,10 @@
  * Keeps RUN_API_KEY on the server — never expose it to the browser.
  *
  * Vercel env:
- *   RAILWAY_API_BASE_URL=https://YOUR-SERVICE.up.railway.app
- *   RUN_API_KEY=<same secret as Railway>
+ *   PULSE_API_BASE_URL=https://YOUR-SERVICE.onrender.com
+ *   RUN_API_KEY=<same secret as Render>
+ *
+ * Legacy alias still accepted: RAILWAY_API_BASE_URL
  */
 
 module.exports = async function handler(req, res) {
@@ -23,7 +25,12 @@ module.exports = async function handler(req, res) {
     return res.end(JSON.stringify({ error: 'Method not allowed' }))
   }
 
-  const base = (process.env.RAILWAY_API_BASE_URL || process.env.PULSE_API_BASE_URL || '')
+  const base = (
+    process.env.PULSE_API_BASE_URL ||
+    process.env.RENDER_API_BASE_URL ||
+    process.env.RAILWAY_API_BASE_URL ||
+    ''
+  )
     .trim()
     .replace(/\/$/, '')
   const apiKey = (process.env.RUN_API_KEY || '').trim()
@@ -33,7 +40,7 @@ module.exports = async function handler(req, res) {
     res.setHeader('Content-Type', 'application/json')
     return res.end(
       JSON.stringify({
-        error: 'RAILWAY_API_BASE_URL and RUN_API_KEY must be set on Vercel',
+        error: 'PULSE_API_BASE_URL and RUN_API_KEY must be set on Vercel',
       }),
     )
   }

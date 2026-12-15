@@ -1,4 +1,4 @@
-"""FastAPI wrapper for Railway: expose the pulse pipeline over HTTP."""
+"""FastAPI wrapper for Render (or local): expose the pulse pipeline over HTTP."""
 
 from __future__ import annotations
 
@@ -75,7 +75,7 @@ class RunRequest(BaseModel):
 app = FastAPI(
     title="Groww Weekly Review Pulse API",
     version="0.1.0",
-    description="Railway backend for the Groww weekly review pulse pipeline",
+    description="Render backend for the Groww weekly review pulse pipeline",
 )
 
 app.add_middleware(

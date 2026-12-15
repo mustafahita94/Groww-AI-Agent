@@ -92,7 +92,7 @@ def build_pulse_latest(
     doc_link: str | None = None,
     email_message_id: str | None = None,
 ) -> dict[str, Any]:
-    """Dashboard-ready payload for the Railway API / frontend."""
+    """Dashboard-ready payload for the Render API / frontend."""
 
     negative_count = sum(
         1

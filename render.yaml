@@ -1,0 +1,35 @@
+# Render Blueprint — backend API for Groww Weekly Review Pulse
+# Dashboard: New → Blueprint → connect this repo
+# Docs: https://render.com/docs/blueprint-spec
+
+services:
+  - type: web
+    name: groww-pulse-api
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt && pip install -e .
+    startCommand: PYTHONPATH=src uvicorn pulse.api:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.8"
+      - key: WINDOW_WEEKS
+        value: "10"
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GROQ_MODEL
+        sync: false
+      - key: GROQ_BASE_URL
+        sync: false
+      - key: MCP_SERVER_URL
+        sync: false
+      - key: MCP_API_KEY
+        sync: false
+      - key: GOOGLE_DOC_ID
+        sync: false
+      - key: DRAFT_RECIPIENT
+        sync: false
+      - key: RUN_API_KEY
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
