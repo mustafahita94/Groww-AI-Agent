@@ -160,12 +160,33 @@ export async function fetchThemes() {
   return getJson(`${PULSE_CONFIG.apiBaseUrl}/themes`)
 }
 
+function runsListUrls(limit = 20) {
+  const suffix = `?limit=${encodeURIComponent(String(limit))}`
+  const urls = []
+  // Prefer same-origin proxy (wakes Render; avoids browser CORS/cold-start flakes).
+  urls.push(`${PULSE_CONFIG.runProxyPath}${suffix}`)
+  urls.push(`${PULSE_CONFIG.apiBaseUrl}/runs${suffix}`)
+  return [...new Set(urls)]
+}
+
+function runDetailUrls(id) {
+  const encoded = encodeURIComponent(id)
+  const urls = []
+  urls.push(`${PULSE_CONFIG.runProxyPath}/${encoded}`)
+  urls.push(`${PULSE_CONFIG.apiBaseUrl}/runs/${encoded}`)
+  return [...new Set(urls)]
+}
+
 export async function fetchRuns(limit = 20) {
-  return getJson(`${PULSE_CONFIG.apiBaseUrl}/runs?limit=${limit}`)
+  return getJsonFirstOk(runsListUrls(limit), {
+    timeoutMs: Math.max(PULSE_CONFIG.fetchTimeoutMs || 25_000, 45_000),
+  })
 }
 
 export async function fetchRun(id) {
-  return getJson(`${PULSE_CONFIG.apiBaseUrl}/runs/${encodeURIComponent(id)}`)
+  return getJsonFirstOk(runDetailUrls(id), {
+    timeoutMs: Math.max(PULSE_CONFIG.fetchTimeoutMs || 25_000, 45_000),
+  })
 }
 
 export async function startRun(payload) {

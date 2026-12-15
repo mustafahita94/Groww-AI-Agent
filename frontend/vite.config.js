@@ -18,7 +18,8 @@ export default defineConfig(({ mode }) => {
           changeOrigin: true,
           timeout: 120_000,
           proxyTimeout: 120_000,
-          rewrite: () => '/runs',
+          // Preserve /api/runs, /api/runs?limit=, and /api/runs/:id
+          rewrite: (path) => path.replace(/^\/api\/runs/, '/runs'),
           configure: (proxy) => {
             proxy.on('proxyReq', (proxyReq) => {
               if (runApiKey) {

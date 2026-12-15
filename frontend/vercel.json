@@ -7,6 +7,9 @@
     "api/runs.js": {
       "maxDuration": 60
     },
+    "api/runs/[id].js": {
+      "maxDuration": 60
+    },
     "api/email.js": {
       "maxDuration": 60
     },

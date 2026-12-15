@@ -2021,8 +2021,9 @@ async function hydrateHistory() {
         </tr>`
       })
       .join('')
-  } catch {
-    tbody.innerHTML = `<tr><td colspan="5" class="px-gutter-md py-gutter-md font-body text-body-md text-light-on-surface-variant">Could not load run history.</td></tr>`
+  } catch (err) {
+    const detail = err?.message ? String(err.message).slice(0, 160) : ''
+    tbody.innerHTML = `<tr><td colspan="5" class="px-gutter-md py-gutter-md font-body text-body-md text-light-on-surface-variant">Could not load run history${detail ? ` — ${escapeHtml(detail)}` : ''}. Retry in a few seconds.</td></tr>`
   }
 }
 
