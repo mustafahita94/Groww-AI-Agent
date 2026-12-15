@@ -276,8 +276,8 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           </div>
           <div class="flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded-md bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant">
             <span class="material-symbols-outlined text-success" aria-hidden="true">check_circle</span>
-            <span class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="label-md">Pipeline success rate (last 8 runs):</span>
-            <span class="font-mono text-mono-md text-success tabular-nums" data-design-text-token="mono-md">87.5% (7/8)</span>
+            <span class="font-label text-label-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="label-md">Pipeline success rate:</span>
+            <span data-bind="success-rate" class="font-mono text-mono-md text-success tabular-nums" data-design-text-token="mono-md">—</span>
           </div>
         </div>
 
@@ -288,48 +288,13 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
                 <th scope="col" class="px-gutter-md py-gutter-sm font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Run date</th>
                 <th scope="col" class="px-gutter-md py-gutter-sm font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Window</th>
                 <th scope="col" class="px-gutter-md py-gutter-sm font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Reviews</th>
-                <th scope="col" class="px-gutter-md py-gutter-sm font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Avg ★</th>
-                <th scope="col" class="px-gutter-md py-gutter-sm font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Top theme</th>
-                <th scope="col" class="px-gutter-md py-gutter-sm font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Delivery</th>
                 <th scope="col" class="px-gutter-md py-gutter-sm font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Status</th>
+                <th scope="col" class="px-gutter-md py-gutter-sm font-label text-label-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Delivery</th>
               </tr>
             </thead>
             <tbody data-bind="runs-body" class="divide-y divide-light-outline-variant dark:divide-dark-outline-variant">
-              <tr class="hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low transition-colors duration-state-change">
-                <td class="px-gutter-md py-gutter-md"><a href="./weekly-pulse.html" class="font-mono text-mono-md text-light-primary dark:text-dark-primary hover:underline tabular-nums">2026-12-15</a></td>
-                <td class="px-gutter-md py-gutter-md font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">2026-10-06 → 12-15</td>
-                <td class="px-gutter-md py-gutter-md font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums">1,228</td>
-                <td class="px-gutter-md py-gutter-md font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums">3.0★</td>
-                <td class="px-gutter-md py-gutter-md font-body text-body-md text-light-on-surface dark:text-dark-on-surface">Onboarding and KYC (41%)</td>
-                <td class="px-gutter-md py-gutter-md font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Docs · Gmail draft</td>
-                <td class="px-gutter-md py-gutter-md"><span class="px-gutter-sm py-0.5 rounded-full bg-success-container text-on-success-container font-label text-label-sm">Success</span></td>
-              </tr>
-              <tr class="hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low transition-colors duration-state-change">
-                <td class="px-gutter-md py-gutter-md"><a href="./weekly-pulse.html" class="font-mono text-mono-md text-light-primary dark:text-dark-primary hover:underline tabular-nums">2026-12-08</a></td>
-                <td class="px-gutter-md py-gutter-md font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">2026-09-29 → 12-08</td>
-                <td class="px-gutter-md py-gutter-md font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums">1,194</td>
-                <td class="px-gutter-md py-gutter-md font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums">3.12★</td>
-                <td class="px-gutter-md py-gutter-md font-body text-body-md text-light-on-surface dark:text-dark-on-surface">Onboarding and KYC (39%)</td>
-                <td class="px-gutter-md py-gutter-md font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Docs · Gmail draft</td>
-                <td class="px-gutter-md py-gutter-md"><span class="px-gutter-sm py-0.5 rounded-full bg-success-container text-on-success-container font-label text-label-sm">Success</span></td>
-              </tr>
-              <tr class="hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low transition-colors duration-state-change">
-                <td class="px-gutter-md py-gutter-md"><a href="./weekly-pulse.html" class="font-mono text-mono-md text-light-primary dark:text-dark-primary hover:underline tabular-nums">2026-12-01</a></td>
-                <td class="px-gutter-md py-gutter-md font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">2026-09-22 → 12-01</td>
-                <td class="px-gutter-md py-gutter-md font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums">1,150</td>
-                <td class="px-gutter-md py-gutter-md font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums">3.18★</td>
-                <td class="px-gutter-md py-gutter-md font-body text-body-md text-light-on-surface dark:text-dark-on-surface">Trading, orders, and market data (28%)</td>
-                <td class="px-gutter-md py-gutter-md font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Docs only</td>
-                <td class="px-gutter-md py-gutter-md"><span class="px-gutter-sm py-0.5 rounded-full bg-warning-container text-on-warning-container font-label text-label-sm">Needs review</span></td>
-              </tr>
-              <tr class="hover:bg-light-surface-container-low dark:hover:bg-dark-surface-container-low transition-colors duration-state-change">
-                <td class="px-gutter-md py-gutter-md"><a href="./weekly-pulse.html" class="font-mono text-mono-md text-light-primary dark:text-dark-primary hover:underline tabular-nums">2026-11-24</a></td>
-                <td class="px-gutter-md py-gutter-md font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">2026-09-15 → 11-24</td>
-                <td class="px-gutter-md py-gutter-md font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums">1,102</td>
-                <td class="px-gutter-md py-gutter-md font-mono text-mono-md text-light-on-surface dark:text-dark-on-surface tabular-nums">3.21★</td>
-                <td class="px-gutter-md py-gutter-md font-body text-body-md text-light-on-surface dark:text-dark-on-surface">Onboarding and KYC (40%)</td>
-                <td class="px-gutter-md py-gutter-md font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Docs · Gmail draft</td>
-                <td class="px-gutter-md py-gutter-md"><span class="px-gutter-sm py-0.5 rounded-full bg-success-container text-on-success-container font-label text-label-sm">Success</span></td>
+              <tr>
+                <td colspan="5" class="px-gutter-md py-gutter-md font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Loading run history…</td>
               </tr>
             </tbody>
           </table>

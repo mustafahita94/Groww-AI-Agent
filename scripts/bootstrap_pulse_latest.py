@@ -58,6 +58,56 @@ def main() -> None:
                 }
             )
 
+    sanitized_path = ROOT / "data" / "processed" / "reviews_sanitized.json"
+    rating_distribution: list[dict] = []
+    if sanitized_path.exists():
+        try:
+            reviews = json.loads(sanitized_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            reviews = []
+        counts = {1: 0, 2: 0, 3: 0, 4: 0, 5: 0}
+        if isinstance(reviews, list):
+            for row in reviews:
+                rating = row.get("rating")
+                if rating is None:
+                    continue
+                star = int(round(float(rating)))
+                if star in counts:
+                    counts[star] += 1
+            total = sum(counts.values()) or 1
+            rating_distribution = [
+                {"stars": star, "count": counts[star], "share": counts[star] / total}
+                for star in (5, 4, 3, 2, 1)
+            ]
+            by_theme: dict[str, dict[str, int]] = {}
+            for row in reviews:
+                theme_id = str(row.get("theme_id") or "")
+                rating = row.get("rating")
+                if not theme_id or rating is None:
+                    continue
+                bucket = by_theme.setdefault(theme_id, {"pos": 0, "neu": 0, "neg": 0})
+                value = float(rating)
+                if value >= 4:
+                    bucket["pos"] += 1
+                elif value <= 2:
+                    bucket["neg"] += 1
+                else:
+                    bucket["neu"] += 1
+            for theme in themes:
+                bucket = by_theme.get(str(theme.get("theme_id") or ""), {})
+                total_theme = bucket.get("pos", 0) + bucket.get("neu", 0) + bucket.get("neg", 0)
+                if total_theme:
+                    theme["positive_share"] = bucket["pos"] / total_theme
+                    theme["neutral_share"] = bucket["neu"] / total_theme
+                    theme["negative_share"] = bucket["neg"] / total_theme
+
+    name_by_id = {str(t.get("theme_id") or ""): str(t.get("name") or "") for t in themes}
+    for quote in quotes:
+        quote["theme_name"] = name_by_id.get(str(quote.get("theme_id") or ""), "")
+    for action in actions:
+        if not action.get("theme_name"):
+            action["theme_name"] = name_by_id.get(str(action.get("theme_id") or ""), "")
+
     payload = {
         "title": summary.get("pulse_title") or "Groww Weekly Review Pulse",
         "period_start": summary.get("period_start"),
@@ -66,6 +116,7 @@ def main() -> None:
         "review_count": summary.get("review_count"),
         "average_rating": avg,
         "negative_review_count": sum(int(t.get("negative_review_count") or 0) for t in themes),
+        "rating_distribution": rating_distribution,
         "themes": themes,
         "top_themes": top,
         "quotes": quotes[:3],

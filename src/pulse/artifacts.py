@@ -80,6 +80,68 @@ def _serialize_action(action: Any) -> dict[str, Any]:
     }
 
 
+def _rating_distribution(
+    themed_reviews: list[ThemedReview] | tuple[ThemedReview, ...],
+) -> list[dict[str, Any]]:
+    """Star buckets (5→1) with counts and share of rated reviews."""
+
+    counts = {1: 0, 2: 0, 3: 0, 4: 0, 5: 0}
+    for review in themed_reviews:
+        if review.rating is None:
+            continue
+        star = int(round(float(review.rating)))
+        if star in counts:
+            counts[star] += 1
+    total = sum(counts.values())
+    return [
+        {
+            "stars": star,
+            "count": counts[star],
+            "share": (counts[star] / total) if total else 0.0,
+        }
+        for star in (5, 4, 3, 2, 1)
+    ]
+
+
+def _theme_sentiment(
+    theme: ThemeSummary,
+    themed_reviews: list[ThemedReview] | tuple[ThemedReview, ...],
+) -> dict[str, float]:
+    """Positive / neutral / negative shares for one theme (from review ratings)."""
+
+    pos = neu = neg = 0
+    for review in themed_reviews:
+        if review.theme_id != theme.theme_id or review.rating is None:
+            continue
+        value = float(review.rating)
+        if value >= 4:
+            pos += 1
+        elif value <= 2:
+            neg += 1
+        else:
+            neu += 1
+    total = pos + neu + neg
+    if total == 0 and theme.mention_count:
+        # Fallback when review rows are unavailable: use theme negatives only.
+        neg_share = (
+            theme.negative_review_count / theme.mention_count
+            if theme.mention_count
+            else 0.0
+        )
+        return {
+            "positive_share": max(0.0, 1.0 - neg_share),
+            "neutral_share": 0.0,
+            "negative_share": neg_share,
+        }
+    if total == 0:
+        return {"positive_share": 0.0, "neutral_share": 0.0, "negative_share": 0.0}
+    return {
+        "positive_share": pos / total,
+        "neutral_share": neu / total,
+        "negative_share": neg / total,
+    }
+
+
 def build_pulse_latest(
     *,
     pulse: PulsePayload,
@@ -102,6 +164,31 @@ def build_pulse_latest(
     if not themed_reviews:
         negative_count = sum(theme.negative_review_count for theme in ranked_themes)
 
+    name_by_id = {theme.theme_id: theme.name for theme in ranked_themes}
+    themes_payload: list[dict[str, Any]] = []
+    for theme in ranked_themes:
+        row = _serialize_theme(theme)
+        row.update(_theme_sentiment(theme, themed_reviews))
+        themes_payload.append(row)
+
+    top_ids = {theme.theme_id for theme in top_themes}
+    top_payload = [row for row in themes_payload if row["theme_id"] in top_ids]
+    if not top_payload:
+        top_payload = themes_payload[:3]
+
+    quotes_payload: list[dict[str, Any]] = []
+    for quote in pulse.quotes:
+        row = _serialize_quote(quote)
+        row["theme_name"] = name_by_id.get(str(quote.theme_id or ""), "")
+        quotes_payload.append(row)
+
+    actions_payload: list[dict[str, Any]] = []
+    for action in pulse.actions:
+        row = _serialize_action(action)
+        if not row.get("theme_name"):
+            row["theme_name"] = name_by_id.get(str(action.theme_id or ""), "")
+        actions_payload.append(row)
+
     return {
         "title": pulse.title,
         "period_start": pulse.period_start.isoformat()
@@ -114,10 +201,11 @@ def build_pulse_latest(
         "review_count": pulse.review_count,
         "average_rating": pulse.average_rating,
         "negative_review_count": negative_count,
-        "themes": [_serialize_theme(theme) for theme in ranked_themes],
-        "top_themes": [_serialize_theme(theme) for theme in top_themes],
-        "quotes": [_serialize_quote(quote) for quote in pulse.quotes],
-        "actions": [_serialize_action(action) for action in pulse.actions],
+        "rating_distribution": _rating_distribution(themed_reviews),
+        "themes": themes_payload,
+        "top_themes": top_payload,
+        "quotes": quotes_payload,
+        "actions": actions_payload,
         "body": pulse.body,
         "word_count": pulse.word_count,
         "delivery_status": delivery_status,

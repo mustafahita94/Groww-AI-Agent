@@ -279,12 +279,7 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           <div class="flex flex-col gap-gutter-xs">
             <label for="filter-theme" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Theme</label>
             <select id="filter-theme" class="rounded border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low font-body text-body-md text-light-on-surface dark:text-dark-on-surface">
-              <option value="all">All themes (5)</option>
-              <option value="onboarding">Onboarding and KYC</option>
-              <option value="trading">Trading, orders, and market data</option>
-              <option value="payments">Payments, deposits, and withdrawals</option>
-              <option value="mutual-funds">Mutual funds, SIPs, and IPO</option>
-              <option value="reliability">App reliability, UX, and support</option>
+              <option value="all">All themes</option>
             </select>
           </div>
 
@@ -301,68 +296,14 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           <div class="flex flex-col gap-gutter-xs">
             <label for="filter-period" class="font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant">Period</label>
             <select id="filter-period" class="rounded border-light-outline-variant dark:border-dark-outline-variant bg-light-surface-container-low dark:bg-dark-surface-container-low font-body text-body-md text-light-on-surface dark:text-dark-on-surface">
-              <option value="10w">Current 10-wk window</option>
-              <option value="4w">Last 4 weeks</option>
-              <option value="1w">This week only</option>
+              <option value="current">Current pulse window</option>
             </select>
           </div>
         </section>
 
         <!-- Quotes Grid -->
-        <section id="quotes-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-gutter-md">
-          <article data-theme="trading" data-rating="negative" class="quote-card bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md flex flex-col justify-between gap-gutter-md">
-            <div class="flex items-center justify-between gap-gutter-sm">
-              <span class="font-mono text-mono-sm text-light-error dark:text-dark-error tabular-nums" data-design-text-token="mono-sm">1★ · Negative</span>
-              <span class="px-gutter-sm py-0.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">Verbatim</span>
-            </div>
-            <blockquote class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="body-md">“it doesn&#39;t allow to take buy some options”</blockquote>
-            <span class="font-label text-label-sm text-light-primary dark:text-dark-primary" data-design-text-token="label-sm">Trading, orders, and market data</span>
-          </article>
-
-          <article data-theme="payments" data-rating="negative" class="quote-card bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md flex flex-col justify-between gap-gutter-md">
-            <div class="flex items-center justify-between gap-gutter-sm">
-              <span class="font-mono text-mono-sm text-light-error dark:text-dark-error tabular-nums" data-design-text-token="mono-sm">1★ · Negative</span>
-              <span class="px-gutter-sm py-0.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">Verbatim</span>
-            </div>
-            <blockquote class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="body-md">“UPI money deducted from bank but not showing in Groww wallet since morning”</blockquote>
-            <span class="font-label text-label-sm text-light-primary dark:text-dark-primary" data-design-text-token="label-sm">Payments, deposits, and withdrawals</span>
-          </article>
-
-          <article data-theme="mutual-funds" data-rating="positive" class="quote-card bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md flex flex-col justify-between gap-gutter-md">
-            <div class="flex items-center justify-between gap-gutter-sm">
-              <span class="font-mono text-mono-sm text-success tabular-nums" data-design-text-token="mono-sm">5★ · Positive</span>
-              <span class="px-gutter-sm py-0.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">Verbatim</span>
-            </div>
-            <blockquote class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="body-md">“this mutual funds is very good for future”</blockquote>
-            <span class="font-label text-label-sm text-light-primary dark:text-dark-primary" data-design-text-token="label-sm">Mutual funds, SIPs, and IPO</span>
-          </article>
-
-          <article data-theme="onboarding" data-rating="negative" class="quote-card bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md flex flex-col justify-between gap-gutter-md">
-            <div class="flex items-center justify-between gap-gutter-sm">
-              <span class="font-mono text-mono-sm text-light-error dark:text-dark-error tabular-nums" data-design-text-token="mono-sm">1★ · Negative</span>
-              <span class="px-gutter-sm py-0.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">Verbatim</span>
-            </div>
-            <blockquote class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="body-md">“PAN verification failed twice even with clear photo, stuck on KYC screen for 3 days.”</blockquote>
-            <span class="font-label text-label-sm text-light-primary dark:text-dark-primary" data-design-text-token="label-sm">Onboarding and KYC</span>
-          </article>
-
-          <article data-theme="onboarding" data-rating="positive" class="quote-card bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md flex flex-col justify-between gap-gutter-md">
-            <div class="flex items-center justify-between gap-gutter-sm">
-              <span class="font-mono text-mono-sm text-success tabular-nums" data-design-text-token="mono-sm">5★ · Positive</span>
-              <span class="px-gutter-sm py-0.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">Verbatim</span>
-            </div>
-            <blockquote class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="body-md">“Account opened in 10 minutes without paperwork, very clean UI for beginners.”</blockquote>
-            <span class="font-label text-label-sm text-light-primary dark:text-dark-primary" data-design-text-token="label-sm">Onboarding and KYC</span>
-          </article>
-
-          <article data-theme="reliability" data-rating="neutral" class="quote-card bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-md p-gutter-md flex flex-col justify-between gap-gutter-md">
-            <div class="flex items-center justify-between gap-gutter-sm">
-              <span class="font-mono text-mono-sm text-warning tabular-nums" data-design-text-token="mono-sm">3★ · Neutral</span>
-              <span class="px-gutter-sm py-0.5 rounded-full bg-light-surface-container dark:bg-dark-surface-container font-label text-label-sm text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="label-sm">Verbatim</span>
-            </div>
-            <blockquote class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="body-md">“Good app overall but chart takes 3-4 seconds to load at 9:15 AM.”</blockquote>
-            <span class="font-label text-label-sm text-light-primary dark:text-dark-primary" data-design-text-token="label-sm">App reliability, UX, and support</span>
-          </article>
+        <section id="quotes-grid" data-bind="quotes-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-gutter-md">
+          <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant">Loading quotes…</p>
         </section>
 
         <!-- Explicit Empty State -->
@@ -416,24 +357,6 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
           try { localStorage.setItem('groww-pulse-theme', isDark ? 'dark' : 'light'); } catch (e) {}
         });
       }
-      var themeSel = document.getElementById('filter-theme');
-      var ratingSel = document.getElementById('filter-rating');
-      var cards = document.querySelectorAll('.quote-card');
-      var empty = document.getElementById('quotes-empty');
-      function applyFilters() {
-        var t = themeSel.value, r = ratingSel.value, visible = 0;
-        cards.forEach(function(c) {
-          var match = (t === 'all' || c.dataset.theme === t) && (r === 'all' || c.dataset.rating === r);
-          c.hidden = !match;
-          if (match) visible++;
-        });
-        empty.hidden = visible > 0;
-      }
-      themeSel.addEventListener('change', applyFilters);
-      ratingSel.addEventListener('change', applyFilters);
-      document.getElementById('reset-filters-btn').addEventListener('click', function() {
-        themeSel.value = 'all'; ratingSel.value = 'all'; applyFilters();
-      });
     })();
   </script>
 
