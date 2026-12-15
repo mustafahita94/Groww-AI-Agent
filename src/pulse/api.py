@@ -22,6 +22,14 @@ load_dotenv(PROJECT_ROOT / ".env")
 
 OUTPUT_DIR = PROJECT_ROOT / "output"
 DEFAULT_EXPORT = PROJECT_ROOT / "data" / "raw" / "groww_reviews.csv"
+SAMPLE_EXPORT = PROJECT_ROOT / "tests" / "fixtures" / "groww_reviews_sample.csv"
+
+
+def _default_export_path() -> Path:
+    """Prefer the real export; fall back to committed sample for hosted demos."""
+    if DEFAULT_EXPORT.exists():
+        return DEFAULT_EXPORT
+    return SAMPLE_EXPORT
 
 
 def _cors_origins() -> list[str]:
@@ -89,7 +97,7 @@ app.add_middleware(
 
 @app.get("/health")
 def health() -> dict[str, Any]:
-    export_exists = DEFAULT_EXPORT.exists()
+    export_exists = _default_export_path().exists()
     latest = OUTPUT_DIR / "pulse_latest.json"
     return {
         "ok": True,
@@ -176,7 +184,7 @@ def _parse_run_date(value: str | None) -> date | None:
 def _execute_run(run_id: str, request: RunRequest) -> None:
     run_store.update_run(run_id, status="running", stage="pipeline")
     weeks = request.weeks if request.weeks is not None else _default_weeks()
-    export = Path(request.export_path) if request.export_path else DEFAULT_EXPORT
+    export = Path(request.export_path) if request.export_path else _default_export_path()
     if not export.is_absolute():
         export = PROJECT_ROOT / export
 
@@ -223,13 +231,16 @@ def start_run(request: RunRequest) -> dict[str, Any]:
             detail=f"weeks must be between {MIN_WINDOW_WEEKS} and {MAX_WINDOW_WEEKS}",
         )
 
-    export = Path(request.export_path) if request.export_path else DEFAULT_EXPORT
+    export = Path(request.export_path) if request.export_path else _default_export_path()
     if not export.is_absolute():
         export = PROJECT_ROOT / export
     if not export.exists():
         raise HTTPException(
             status_code=400,
-            detail=f"Export not found at {export}. Place groww_reviews.csv under data/raw/.",
+            detail=(
+                f"Export not found at {export}. "
+                "Place groww_reviews.csv under data/raw/ or ship the sample fixture."
+            ),
         )
 
     row = run_store.create_run(
