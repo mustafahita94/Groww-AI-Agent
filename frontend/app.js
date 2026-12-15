@@ -378,6 +378,7 @@ async function pollRun(runId, expectedRange = null) {
     attempts += 1
     try {
       const row = await fetchRun(runId)
+      updateNewRunFromRow(row)
       if (row.status === 'succeeded' || row.status === 'failed') {
         if (activeRunId === runId) activeRunId = null
         if (row.status === 'succeeded') {
@@ -409,6 +410,7 @@ async function pollRun(runId, expectedRange = null) {
       if (row.status === 'queued' && attempts >= 8) {
         if (activeRunId === runId) activeRunId = null
         setLoadStatus('Analysis never started — try again')
+        setNewRunElapsed('Never started')
         restoreDisplayedControls()
         setWeekControlsBusy(false)
         loadInFlight = false
@@ -545,6 +547,116 @@ async function triggerRangeRun(
   }
 }
 
+const NEW_RUN_STEPS = [
+  'ingest',
+  'sanitize',
+  'cluster',
+  'compose',
+  'validate',
+  'docs',
+  'gmail',
+]
+
+function stageToStepIndex(stage) {
+  const key = String(stage || '').toLowerCase()
+  if (!key || key === 'queued' || key === 'pipeline' || key === 'api') return 0
+  if (key === 'window' || key === 'rank' || key === 'quotes') return 2
+  if (key === 'cache' || key === 'complete' || key === 'done') return NEW_RUN_STEPS.length
+  const idx = NEW_RUN_STEPS.indexOf(key)
+  return idx >= 0 ? idx : 0
+}
+
+function setNewRunElapsed(text) {
+  const el = $('[data-bind="new-run-elapsed"]')
+  if (el) el.textContent = text
+}
+
+function renderNewRunSteps({ activeIndex = -1, done = false, failedStage = null, meta = {} } = {}) {
+  if (document.body.dataset.page !== 'new-run') return
+  $$('[data-bind="new-run-steps"] [data-step]').forEach((row) => {
+    const step = row.dataset.step
+    const index = NEW_RUN_STEPS.indexOf(step)
+    const icon = row.querySelector('[data-bind="step-icon"]')
+    const metaEl = row.querySelector('[data-bind="step-meta"]')
+    let state = 'waiting'
+    if (done || (activeIndex >= 0 && index < activeIndex)) state = 'done'
+    else if (failedStage && step === failedStage) state = 'failed'
+    else if (index === activeIndex) state = 'active'
+
+    if (icon) {
+      icon.textContent =
+        state === 'done'
+          ? 'check_circle'
+          : state === 'failed'
+            ? 'error'
+            : state === 'active'
+              ? 'progress_activity'
+              : 'radio_button_unchecked'
+      icon.className = `material-symbols-outlined ${
+        state === 'done'
+          ? 'text-success'
+          : state === 'failed'
+            ? 'text-light-error dark:text-dark-error'
+            : state === 'active'
+              ? 'text-light-primary dark:text-dark-primary'
+              : 'text-light-on-surface-variant'
+      }`
+    }
+    if (metaEl) {
+      metaEl.textContent =
+        meta[step] ||
+        (state === 'done'
+          ? 'Done'
+          : state === 'failed'
+            ? 'Failed'
+            : state === 'active'
+              ? 'Running…'
+              : 'Waiting')
+      metaEl.className = `font-mono text-mono-sm tabular-nums ${
+        state === 'failed'
+          ? 'text-light-error dark:text-dark-error'
+          : state === 'done'
+            ? 'text-success'
+            : 'text-light-on-surface-variant dark:text-dark-on-surface-variant'
+      }`
+    }
+  })
+}
+
+function updateNewRunFromRow(row) {
+  if (document.body.dataset.page !== 'new-run' || !row) return
+  const status = row.status
+  const stage = row.stage || ''
+  if (status === 'succeeded') {
+    renderNewRunSteps({
+      activeIndex: NEW_RUN_STEPS.length,
+      done: true,
+      meta: {
+        ingest: row.review_count ? `${formatNumber(row.review_count)} reviews` : 'Done',
+        compose: 'Pulse ready',
+        docs: row.doc_link ? 'Published' : row.delivery_status || 'Done',
+        gmail: row.draft_id || String(row.delivery_status || '').includes('email')
+          ? 'Sent / drafted'
+          : 'Skipped or pending',
+      },
+    })
+    setNewRunElapsed('Complete')
+    return
+  }
+  if (status === 'failed') {
+    const failed = NEW_RUN_STEPS.includes(stage) ? stage : 'compose'
+    renderNewRunSteps({
+      activeIndex: stageToStepIndex(stage),
+      failedStage: failed,
+      meta: { [failed]: row.reason ? String(row.reason).slice(0, 48) : 'Failed' },
+    })
+    setNewRunElapsed('Failed')
+    return
+  }
+  renderNewRunSteps({ activeIndex: stageToStepIndex(stage) })
+  setNewRunElapsed(status === 'queued' ? 'Queued…' : `Running · ${stage || 'pipeline'}`)
+}
+
 function wireRunButtons() {
   $$('[data-action="run-pulse"]').forEach((el) => {
     el.addEventListener('click', async (event) => {
@@ -553,13 +665,40 @@ function wireRunButtons() {
       const publishDocs = el.dataset.publish === 'true'
       const sendEmail = el.dataset.email === 'true'
       try {
+        if (document.body.dataset.page === 'new-run') {
+          setNewRunElapsed('Starting…')
+          renderNewRunSteps({ activeIndex: 0 })
+        }
         // Explicit Run uses full LLM path; week chips stay on fast local analysis.
-        await triggerRangeRun(range, {
+        const result = await triggerRangeRun(range, {
           publishDocs,
           sendEmail,
           fast: !(publishDocs || sendEmail),
         })
+        if (document.body.dataset.page === 'new-run') {
+          const ok =
+            result?.status === 'succeeded' ||
+            result?.cached === true ||
+            (!result?.status && !loadInFlight)
+          if (ok) {
+            setNewRunElapsed('Complete')
+            renderNewRunSteps({
+              activeIndex: NEW_RUN_STEPS.length,
+              done: true,
+              meta: {
+                ingest: 'Imported',
+                sanitize: 'Cleaned',
+                cluster: 'Themed',
+                compose: 'Pulse ready',
+                validate: 'Checks OK',
+                docs: publishDocs ? 'Published' : 'Skipped',
+                gmail: sendEmail ? 'Emailed' : 'Skipped',
+              },
+            })
+          }
+        }
       } catch (err) {
+        if (document.body.dataset.page === 'new-run') setNewRunElapsed('Failed')
         alert(err.message || 'Could not start run')
       }
     })
@@ -2032,3 +2171,7 @@ wireRunButtons()
 wireEmailButtons()
 hydrateSharedPulse({ autoStartIfMissing: true })
 hydrateHistory()
+if (document.body.dataset.page === 'new-run') {
+  renderNewRunSteps({ activeIndex: -1 })
+  setNewRunElapsed('Idle — pick a week window, then Start weekly run')
+}

@@ -264,11 +264,31 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
             <p class="font-body text-body-md text-light-on-surface-variant dark:text-dark-on-surface-variant" data-design-text-token="body-md">Guided 7-step weekly pulse workflow from Play Store import to Docs and Gmail delivery.</p>
           </div>
           <div class="flex flex-wrap items-center gap-gutter-sm">
-            <button id="start-run-btn" type="button" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="inline-flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg hover:bg-light-primary-container transition-colors duration-state-change">
+            <button
+              id="start-run-btn"
+              type="button"
+              data-action="run-pulse"
+              data-publish="true"
+              data-email="true"
+              data-component-id="button-primary"
+              data-component-type="button"
+              data-component-variant="primary"
+              class="inline-flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded bg-light-primary dark:bg-dark-primary text-light-on-primary dark:text-dark-on-primary font-label text-label-lg hover:bg-light-primary-container transition-colors duration-state-change"
+            >
               <span class="material-symbols-outlined text-title-md" aria-hidden="true">play_arrow</span>
               <span data-design-text-token="label-lg">Start weekly run</span>
             </button>
-            <button type="button" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" class="inline-flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-label text-label-lg hover:bg-light-surface-container-low transition-colors duration-state-change">
+            <button
+              id="rerun-export-btn"
+              type="button"
+              data-action="run-pulse"
+              data-publish="true"
+              data-email="false"
+              data-component-id="button-secondary"
+              data-component-type="button"
+              data-component-variant="secondary"
+              class="inline-flex items-center gap-gutter-sm px-gutter-md py-gutter-sm rounded bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant text-light-on-surface dark:text-dark-on-surface font-label text-label-lg hover:bg-light-surface-container-low transition-colors duration-state-change"
+            >
               <span class="material-symbols-outlined text-title-md" aria-hidden="true">replay</span>
               <span data-design-text-token="label-lg">Re-run from last export</span>
             </button>
@@ -279,58 +299,58 @@ if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
         <section class="max-w-3xl w-full bg-light-surface-container-lowest dark:bg-dark-surface-container-lowest border border-light-outline-variant dark:border-dark-outline-variant rounded-lg p-gutter-lg flex flex-col gap-gutter-md">
           <div class="flex items-center justify-between pb-gutter-sm border-b border-light-outline-variant dark:border-dark-outline-variant">
             <span class="font-title text-title-md text-light-on-surface dark:text-dark-on-surface" data-design-text-token="title-md">Latest run progress</span>
-            <span class="font-mono text-mono-md text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-md">Elapsed: 01m 42s</span>
+            <span data-bind="new-run-elapsed" class="font-mono text-mono-md text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums" data-design-text-token="mono-md">Idle</span>
           </div>
 
-          <ol class="flex flex-col gap-gutter-sm">
-            <li class="flex items-center justify-between p-gutter-sm rounded bg-light-surface-container-low dark:bg-dark-surface-container-low">
+          <ol data-bind="new-run-steps" class="flex flex-col gap-gutter-sm">
+            <li data-step="ingest" class="flex items-center justify-between p-gutter-sm rounded bg-light-surface-container-low dark:bg-dark-surface-container-low">
               <div class="flex items-center gap-gutter-sm">
-                <span class="material-symbols-outlined text-success" aria-hidden="true">check_circle</span>
+                <span data-bind="step-icon" class="material-symbols-outlined text-light-on-surface-variant" aria-hidden="true">radio_button_unchecked</span>
                 <span class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface">1. Import reviews (com.nextbillion.groww · en_IN)</span>
               </div>
-              <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">1,228 rows · 18s</span>
+              <span data-bind="step-meta" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">Waiting</span>
             </li>
-            <li class="flex items-center justify-between p-gutter-sm rounded bg-light-surface-container-low dark:bg-dark-surface-container-low">
+            <li data-step="sanitize" class="flex items-center justify-between p-gutter-sm rounded bg-light-surface-container-low dark:bg-dark-surface-container-low">
               <div class="flex items-center gap-gutter-sm">
-                <span class="material-symbols-outlined text-success" aria-hidden="true">check_circle</span>
+                <span data-bind="step-icon" class="material-symbols-outlined text-light-on-surface-variant" aria-hidden="true">radio_button_unchecked</span>
                 <span class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface">2. Clean &amp; anonymize (strip PII)</span>
               </div>
-              <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">0 PII leaked · 6s</span>
+              <span data-bind="step-meta" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">Waiting</span>
             </li>
-            <li class="flex items-center justify-between p-gutter-sm rounded bg-light-surface-container-low dark:bg-dark-surface-container-low">
+            <li data-step="cluster" class="flex items-center justify-between p-gutter-sm rounded bg-light-surface-container-low dark:bg-dark-surface-container-low">
               <div class="flex items-center gap-gutter-sm">
-                <span class="material-symbols-outlined text-success" aria-hidden="true">check_circle</span>
+                <span data-bind="step-icon" class="material-symbols-outlined text-light-on-surface-variant" aria-hidden="true">radio_button_unchecked</span>
                 <span class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface">3. Group into 5 Groww themes</span>
               </div>
-              <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">5 themes · 24s</span>
+              <span data-bind="step-meta" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">Waiting</span>
             </li>
-            <li class="flex items-center justify-between p-gutter-sm rounded bg-light-surface-container-low dark:bg-dark-surface-container-low">
+            <li data-step="compose" class="flex items-center justify-between p-gutter-sm rounded bg-light-surface-container-low dark:bg-dark-surface-container-low">
               <div class="flex items-center gap-gutter-sm">
-                <span class="material-symbols-outlined text-success" aria-hidden="true">check_circle</span>
+                <span data-bind="step-icon" class="material-symbols-outlined text-light-on-surface-variant" aria-hidden="true">radio_button_unchecked</span>
                 <span class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface">4. Generate one-page pulse &amp; 3 actions</span>
               </div>
-              <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">218 words · 32s</span>
+              <span data-bind="step-meta" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">Waiting</span>
             </li>
-            <li class="flex items-center justify-between p-gutter-sm rounded bg-light-surface-container-low dark:bg-dark-surface-container-low">
+            <li data-step="validate" class="flex items-center justify-between p-gutter-sm rounded bg-light-surface-container-low dark:bg-dark-surface-container-low">
               <div class="flex items-center gap-gutter-sm">
-                <span class="material-symbols-outlined text-success" aria-hidden="true">check_circle</span>
+                <span data-bind="step-icon" class="material-symbols-outlined text-light-on-surface-variant" aria-hidden="true">radio_button_unchecked</span>
                 <span class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface">5. Validate constraints (PII, word limit, quotes)</span>
               </div>
-              <span class="font-mono text-mono-sm text-success tabular-nums">All 4 checks OK · 4s</span>
+              <span data-bind="step-meta" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">Waiting</span>
             </li>
-            <li class="flex items-center justify-between p-gutter-sm rounded bg-light-surface-container-low dark:bg-dark-surface-container-low">
+            <li data-step="docs" class="flex items-center justify-between p-gutter-sm rounded bg-light-surface-container-low dark:bg-dark-surface-container-low">
               <div class="flex items-center gap-gutter-sm">
-                <span class="material-symbols-outlined text-success" aria-hidden="true">check_circle</span>
+                <span data-bind="step-icon" class="material-symbols-outlined text-light-on-surface-variant" aria-hidden="true">radio_button_unchecked</span>
                 <span class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface">6. Publish to Google Docs</span>
               </div>
-              <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">Updated · 9s</span>
+              <span data-bind="step-meta" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">Waiting</span>
             </li>
-            <li class="flex items-center justify-between p-gutter-sm rounded bg-light-surface-container-low dark:bg-dark-surface-container-low">
+            <li data-step="gmail" class="flex items-center justify-between p-gutter-sm rounded bg-light-surface-container-low dark:bg-dark-surface-container-low">
               <div class="flex items-center gap-gutter-sm">
-                <span class="material-symbols-outlined text-success" aria-hidden="true">check_circle</span>
+                <span data-bind="step-icon" class="material-symbols-outlined text-light-on-surface-variant" aria-hidden="true">radio_button_unchecked</span>
                 <span class="font-body text-body-md text-light-on-surface dark:text-dark-on-surface">7. Create Gmail draft</span>
               </div>
-              <span class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">Draft ready · 9s</span>
+              <span data-bind="step-meta" class="font-mono text-mono-sm text-light-on-surface-variant dark:text-dark-on-surface-variant tabular-nums">Waiting</span>
             </li>
           </ol>
         </section>
