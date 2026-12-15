@@ -3,7 +3,9 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "framework": "vite",
-  "rewrites": [
-    { "source": "/api/runs", "destination": "/api/runs" }
-  ]
+  "functions": {
+    "api/runs.js": {
+      "maxDuration": 30
+    }
+  }
 }

@@ -6,10 +6,10 @@
  *   PULSE_API_BASE_URL=https://YOUR-SERVICE.onrender.com
  *   RUN_API_KEY=<same secret as Render>
  *
- * Legacy alias still accepted: RAILWAY_API_BASE_URL
+ * Legacy aliases still accepted: RENDER_API_BASE_URL, RAILWAY_API_BASE_URL
  */
 
-module.exports = async function handler(req, res) {
+export default async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', req.headers.origin || '*')
   res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS')
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type')
@@ -53,7 +53,7 @@ module.exports = async function handler(req, res) {
       body = {}
     }
   }
-  if (!body || typeof body !== 'object') {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
     body = { weeks: 10, publish_docs: true, send_email: true }
   }
 
